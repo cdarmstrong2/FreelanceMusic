@@ -1,0 +1,2712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Freelance Music - Music Lesson Platform</title>
+    <!-- Bootstrap 5.3.0 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome for icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Custom styles for music lesson platform */
+        .hero-section {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 4rem 0;
+        }
+        .lesson-card {
+            transition: all 0.3s ease;
+            border: none;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .lesson-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        .teacher-card {
+            transition: all 0.3s ease;
+            border: none;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .teacher-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+        }
+        .instrument-badge {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a24);
+            color: white;
+            border: none;
+        }
+        .virtual-badge {
+            background: linear-gradient(45deg, #4ecdc4, #44a08d);
+            color: white;
+        }
+        .inperson-badge {
+            background: linear-gradient(45deg, #f093fb, #f5576c);
+            color: white;
+        }
+        .loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 9999;
+        }
+        .navbar-brand {
+            font-weight: bold;
+            font-size: 1.5rem;
+        }
+        .filter-section {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        .stats-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 15px;
+            padding: 1.5rem;
+        }
+        .payment-form {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 2rem;
+        }
+        .hidden {
+            display: none !important;
+        }
+
+        /* Admin Calendar Styles */
+        .calendar-month {
+            border: 1px solid #dee2e6;
+            border-radius: 0.375rem;
+            overflow: hidden;
+        }
+
+        .calendar-header {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            background-color: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        .calendar-day-header {
+            padding: 0.75rem;
+            text-align: center;
+            font-weight: 600;
+            color: #495057;
+            border-right: 1px solid #dee2e6;
+        }
+
+        .calendar-day-header:last-child {
+            border-right: none;
+        }
+
+        .calendar-body {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+        }
+
+        .calendar-week {
+            display: contents;
+        }
+
+        .calendar-day {
+            min-height: 120px;
+            border-right: 1px solid #dee2e6;
+            border-bottom: 1px solid #dee2e6;
+            padding: 0.5rem;
+            background-color: #fff;
+            position: relative;
+        }
+
+        .calendar-day:last-child {
+            border-right: none;
+        }
+
+        .calendar-day.other-month {
+            background-color: #f8f9fa;
+            color: #6c757d;
+        }
+
+        .calendar-day.today {
+            background-color: #e3f2fd;
+        }
+
+        .calendar-day-number {
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            color: #495057;
+        }
+
+        .calendar-lessons {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .calendar-lesson {
+            background-color: #007bff;
+            color: white;
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.25rem;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .calendar-lesson:hover {
+            background-color: #0056b3;
+        }
+
+        .lesson-time {
+            font-weight: 600;
+            margin-bottom: 0.125rem;
+        }
+
+        .lesson-info {
+            font-size: 0.7rem;
+            line-height: 1.2;
+        }
+
+        .lesson-student, .lesson-teacher, .lesson-instrument {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .lesson-status {
+            font-size: 0.6rem;
+            margin-top: 0.125rem;
+        }
+
+        /* Week View Styles */
+        .calendar-week-view {
+            border: 1px solid #dee2e6;
+            border-radius: 0.375rem;
+            overflow: hidden;
+        }
+
+        .calendar-week-header {
+            display: grid;
+            grid-template-columns: 80px repeat(7, 1fr);
+            background-color: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        .calendar-time-header {
+            padding: 0.75rem;
+            text-align: center;
+            font-weight: 600;
+            color: #495057;
+            border-right: 1px solid #dee2e6;
+        }
+
+        .calendar-week-body {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .calendar-week-row {
+            display: grid;
+            grid-template-columns: 80px repeat(7, 1fr);
+            border-bottom: 1px solid #dee2e6;
+            min-height: 60px;
+        }
+
+        .calendar-time-slot {
+            padding: 0.5rem;
+            text-align: center;
+            font-size: 0.875rem;
+            color: #6c757d;
+            border-right: 1px solid #dee2e6;
+            background-color: #f8f9fa;
+        }
+
+        .calendar-week-cell {
+            border-right: 1px solid #dee2e6;
+            padding: 0.25rem;
+            position: relative;
+        }
+
+        .calendar-week-cell:last-child {
+            border-right: none;
+        }
+
+        /* Day View Styles */
+        .calendar-day-view {
+            border: 1px solid #dee2e6;
+            border-radius: 0.375rem;
+            overflow: hidden;
+        }
+
+        .calendar-day-header {
+            background-color: #f8f9fa;
+            padding: 1rem;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        .calendar-day-body {
+            padding: 1rem;
+        }
+
+        .calendar-lesson-card {
+            background-color: #fff;
+            border: 1px solid #dee2e6;
+            border-radius: 0.375rem;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .calendar-lesson-card:hover {
+            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+            border-color: #007bff;
+        }
+
+        .lesson-time {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #007bff;
+            margin-bottom: 0.5rem;
+        }
+
+        .lesson-details {
+            margin-bottom: 0.5rem;
+        }
+
+        .lesson-details > div {
+            margin-bottom: 0.25rem;
+            font-size: 0.9rem;
+        }
+
+        .lesson-status {
+            text-align: right;
+        }
+
+        /* Student Calendar Styles */
+        .calendar-slot {
+            background-color: #28a745;
+            color: white;
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.25rem;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 0.25rem;
+        }
+
+        .calendar-slot.available:hover {
+            background-color: #1e7e34;
+            transform: scale(1.05);
+        }
+
+        .calendar-slot.booked {
+            background-color: #dc3545;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        .slot-time {
+            font-weight: 600;
+            margin-bottom: 0.125rem;
+        }
+
+        .slot-status {
+            font-size: 0.7rem;
+            opacity: 0.9;
+        }
+
+        .calendar-slots {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            max-height: 100px;
+            overflow-y: auto;
+        }
+
+        .calendar-lesson-card.available {
+            border-left: 4px solid #28a745;
+            cursor: pointer;
+        }
+
+        .calendar-lesson-card.available:hover {
+            box-shadow: 0 0.125rem 0.25rem rgba(40, 167, 69, 0.3);
+            border-color: #28a745;
+        }
+
+        .calendar-lesson-card.booked {
+            border-left: 4px solid #dc3545;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body class="bg-light">
+    <div id="app">
+        <!-- Navigation -->
+        <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+            <div class="container">
+                <a class="navbar-brand" href="#">
+                    <i class="fas fa-music me-2"></i>Freelance Music
+                </a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="navbarNav">
+                    <ul class="navbar-nav me-auto">
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" onclick="showSection('home')">Home</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" onclick="showSection('lessons')">Find Lessons</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" onclick="showSection('teachers')">Teachers</a>
+                        </li>
+                    </ul>
+                    <ul class="navbar-nav">
+                        <li class="nav-item" id="authButtons">
+                            <button class="btn btn-outline-light me-2" onclick="showLoginModal()">Login</button>
+                            <button class="btn btn-light" onclick="showRegisterModal()">Sign Up</button>
+                        </li>
+                        <li class="nav-item hidden" id="userMenu">
+                            <div class="dropdown">
+                                <button class="btn btn-outline-light dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                    <i class="fas fa-user me-1"></i><span id="userName">User</span>
+                                </button>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item" href="#" onclick="showSection('dashboard')">Dashboard</a></li>
+                                    <li><a class="dropdown-item" href="#" onclick="showSection('bookings')">My Bookings</a></li>
+                                    <li class="hidden" id="studentBookingLink"><a class="dropdown-item" href="#" onclick="showSection('studentbooking')">Book Lesson</a></li>
+                                    <li><a class="dropdown-item" href="#" onclick="showSection('profile')">Profile</a></li>
+                                    <li class="hidden" id="teacherDashboardLink"><a class="dropdown-item" href="#" onclick="showSection('teacher')">Teacher Dashboard</a></li>
+                                    <li class="hidden" id="adminMenuItem"><a class="dropdown-item" href="#" onclick="showSection('admin')">Admin Dashboard</a></li>
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><a class="dropdown-item" href="#" onclick="logout()">Logout</a></li>
+                                </ul>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Hero Section -->
+        <div class="hero-section" id="homeSection">
+            <div class="container">
+                <div class="row align-items-center">
+                    <div class="col-lg-6">
+                        <h1 class="display-4 fw-bold mb-4">Learn Music with Expert Teachers</h1>
+                        <p class="lead mb-4">Connect with professional music teachers for personalized lessons. Choose from virtual or in-person sessions.</p>
+                        <div class="d-flex gap-3">
+                            <button class="btn btn-light btn-lg" onclick="showSection('lessons')">
+                                <i class="fas fa-search me-2"></i>Find Lessons
+                            </button>
+                            <button class="btn btn-outline-light btn-lg" onclick="showSection('teachers')">
+                                <i class="fas fa-chalkboard-teacher me-2"></i>Browse Teachers
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-lg-6 text-center">
+                        <i class="fas fa-music fa-10x opacity-75"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="container my-5">
+            <!-- Lessons Section -->
+            <div id="lessonsSection" class="hidden">
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <h2 class="mb-4">Available Music Lessons</h2>
+                        
+                        <!-- Filters -->
+                        <div class="filter-section">
+                <div class="row">
+                                <div class="col-md-3 mb-3">
+                                    <label for="instrumentFilter" class="form-label">Instrument</label>
+                                    <select class="form-select" id="instrumentFilter">
+                                        <option value="">All Instruments</option>
+                                        <option value="Piano">Piano</option>
+                                        <option value="Guitar">Guitar</option>
+                                        <option value="Violin">Violin</option>
+                                        <option value="Drums">Drums</option>
+                                        <option value="Voice">Voice</option>
+                                    </select>
+                    </div>
+                                <div class="col-md-3 mb-3">
+                                    <label for="skillFilter" class="form-label">Skill Level</label>
+                                    <select class="form-select" id="skillFilter">
+                                        <option value="">All Levels</option>
+                                        <option value="Beginner">Beginner</option>
+                                        <option value="Intermediate">Intermediate</option>
+                                        <option value="Advanced">Advanced</option>
+                                    </select>
+                </div>
+                                <div class="col-md-3 mb-3">
+                                    <label for="typeFilter" class="form-label">Lesson Type</label>
+                                    <select class="form-select" id="typeFilter">
+                                        <option value="">All Types</option>
+                                        <option value="0">Virtual</option>
+                                        <option value="1">In-Person</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3 mb-3 d-flex align-items-end">
+                                    <button class="btn btn-primary w-100" onclick="filterLessons()">
+                                        <i class="fas fa-filter me-2"></i>Filter Lessons
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+            </div>
+        </div>
+
+                <!-- Lessons Grid -->
+                <div class="row" id="lessonsGrid">
+                    <!-- Lessons will be dynamically inserted here -->
+                </div>
+            </div>
+
+            <!-- Teachers Section -->
+            <div id="teachersSection" class="hidden">
+                <h2 class="mb-4">Our Music Teachers</h2>
+                <div class="row" id="teachersGrid">
+                    <!-- Teachers will be dynamically inserted here -->
+                </div>
+            </div>
+
+            <!-- Dashboard Section -->
+            <div id="dashboardSection" class="hidden">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2><i class="fas fa-graduation-cap me-2"></i>Student Dashboard</h2>
+                    <div>
+                        <button class="btn btn-outline-primary me-2" onclick="showStudentProfileModal()">
+                            <i class="fas fa-user-edit me-1"></i>My Profile
+                        </button>
+                        <button class="btn btn-primary" onclick="showProfileModal()">
+                            <i class="fas fa-cog me-1"></i>Account Settings
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Student Profile Status -->
+                <div class="row" id="studentProfileStatus" style="display: none;">
+                    <div class="col-12">
+                        <div class="card">
+                        <div class="card-body">
+                                <div class="d-flex align-items-center">
+                                    <i class="fas fa-info-circle fa-2x text-info me-3"></i>
+                                    <div>
+                                        <h5 class="mb-1">Complete Your Student Profile</h5>
+                                        <p class="mb-0 text-muted">Add your preferred instruments, skill level, and learning goals to get matched with the right teachers.</p>
+                                    </div>
+                                    <div class="ms-auto">
+                                        <button class="btn btn-primary" onclick="showStudentProfileModal()">
+                                            <i class="fas fa-plus me-1"></i>Create Profile
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Student Profile Information -->
+                <div class="row" id="studentProfileInfo" style="display: none;">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-user me-2"></i>My Profile
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <h6>Preferred Instruments</h6>
+                                        <div id="studentInstrumentsDisplay"></div>
+                                        
+                                        <h6 class="mt-3">Skill Level</h6>
+                                        <span id="studentSkillLevelDisplay" class="badge bg-primary"></span>
+                                        </div>
+                                    <div class="col-md-6">
+                                        <h6>Learning Goals</h6>
+                                        <p id="studentLearningGoalsDisplay"></p>
+                                        
+                                        <h6>How you found us</h6>
+                                        <span id="studentAcquisitionSourceDisplay" class="badge bg-info"></span>
+                                    </div>
+                                    </div>
+                                <div class="mt-3">
+                                    <button class="btn btn-outline-primary" onclick="showStudentProfileModal()">
+                                        <i class="fas fa-edit me-1"></i>Edit Profile
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dashboard Stats -->
+                <div class="row">
+                    <div class="col-md-4 mb-4">
+                        <div class="stats-card">
+                            <h5><i class="fas fa-book me-2"></i>My Bookings</h5>
+                            <h3 id="totalBookings">0</h3>
+                        </div>
+                    </div>
+                    <div class="col-md-4 mb-4">
+                        <div class="stats-card">
+                            <h5><i class="fas fa-dollar-sign me-2"></i>Total Spent</h5>
+                            <h3 id="totalSpent">$0</h3>
+                        </div>
+                    </div>
+                    <div class="col-md-4 mb-4">
+                        <div class="stats-card">
+                            <h5><i class="fas fa-star me-2"></i>Completed Lessons</h5>
+                            <h3 id="completedLessons">0</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bookings Section -->
+            <div id="bookingsSection" class="hidden">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2><i class="fas fa-calendar-check me-2"></i>My Bookings</h2>
+                    <button class="btn btn-primary" onclick="loadStudentBookings()">
+                        <i class="fas fa-sync-alt me-1"></i>Refresh
+                    </button>
+                </div>
+                
+                <!-- Recurring Bookings Section -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-repeat me-2"></i>Recurring Lesson Series
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div id="recurringBookingsList">
+                                    <!-- Recurring bookings will be dynamically inserted here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Individual Bookings Section -->
+                <div class="row">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-calendar me-2"></i>Individual Lessons
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div id="bookingsList">
+                                    <!-- Individual bookings will be dynamically inserted here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Student Calendar Booking Section -->
+            <div id="studentCalendarSection" class="hidden">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2><i class="fas fa-calendar-alt me-2"></i>Book a Lesson - Calendar View</h2>
+                    <div class="btn-group" role="group">
+                        <button class="btn btn-outline-primary btn-sm" onclick="setStudentCalendarView('month')">
+                            <i class="fas fa-calendar-alt me-1"></i>Month
+                        </button>
+                        <button class="btn btn-outline-primary btn-sm" onclick="setStudentCalendarView('week')">
+                            <i class="fas fa-calendar-week me-1"></i>Week
+                        </button>
+                        <button class="btn btn-outline-primary btn-sm" onclick="setStudentCalendarView('day')">
+                            <i class="fas fa-calendar-day me-1"></i>Day
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Teacher Selection -->
+                <div class="row mb-4">
+                    <div class="col-md-4">
+                        <label for="teacherSelect" class="form-label">Select Teacher</label>
+                        <select class="form-select" id="teacherSelect" onchange="loadTeacherCalendar()">
+                            <option value="">Choose a teacher...</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="instrumentFilter" class="form-label">Filter by Instrument</label>
+                        <select class="form-select" id="instrumentFilter" onchange="filterTeachersByInstrument()">
+                            <option value="">All Instruments</option>
+                            <option value="Piano">Piano</option>
+                            <option value="Guitar">Guitar</option>
+                            <option value="Violin">Violin</option>
+                            <option value="Drums">Drums</option>
+                            <option value="Voice">Voice</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="lessonTypeFilter" class="form-label">Lesson Type</label>
+                        <select class="form-select" id="lessonTypeFilter" onchange="filterTeachersByLessonType()">
+                            <option value="">All Types</option>
+                            <option value="virtual">Virtual Only</option>
+                            <option value="inperson">In-Person Only</option>
+                            <option value="both">Both Types</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Calendar Navigation -->
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <div class="d-flex align-items-center">
+                            <button class="btn btn-outline-secondary me-2" onclick="previousStudentPeriod()">
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                            <h4 class="mb-0" id="studentCalendarTitle">January 2024</h4>
+                            <button class="btn btn-outline-secondary ms-2" onclick="nextStudentPeriod()">
+                                <i class="fas fa-chevron-right"></i>
+                            </button>
+                            <button class="btn btn-outline-primary ms-3" onclick="goToStudentToday()">
+                                <i class="fas fa-home me-1"></i>Today
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-md-6 text-end">
+                        <button class="btn btn-primary" onclick="refreshStudentCalendar()">
+                            <i class="fas fa-sync-alt me-1"></i>Refresh
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Student Calendar Display -->
+                <div id="studentCalendarDisplay">
+                    <!-- Calendar will be rendered here -->
+                </div>
+            </div>
+
+            <!-- Student Booking Section -->
+            <div id="studentBookingSection" class="hidden">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2><i class="fas fa-calendar-plus me-2"></i>Book a Lesson</h2>
+                    <button class="btn btn-primary" onclick="refreshBookingData()">
+                        <i class="fas fa-sync-alt me-1"></i>Refresh
+                                    </button>
+                                </div>
+
+                <!-- Quick Instrument Filters -->
+                <div class="row mb-3">
+                    <div class="col-12">
+                        <label class="form-label">Quick Filter by Instrument:</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="btn btn-outline-primary btn-sm" onclick="quickFilterInstrument('')">
+                                <i class="fas fa-music me-1"></i>All Instruments
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm" onclick="quickFilterInstrument('Piano')">
+                                <i class="fas fa-piano me-1"></i>Piano
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm" onclick="quickFilterInstrument('Guitar')">
+                                <i class="fas fa-guitar me-1"></i>Guitar
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm" onclick="quickFilterInstrument('Violin')">
+                                <i class="fas fa-violin me-1"></i>Violin
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm" onclick="quickFilterInstrument('Drums')">
+                                <i class="fas fa-drum me-1"></i>Drums
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm" onclick="quickFilterInstrument('Voice')">
+                                <i class="fas fa-microphone me-1"></i>Voice
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Booking Filters -->
+                <div class="row mb-4">
+                    <div class="col-md-3">
+                        <label for="bookingStartDate" class="form-label">Start Date</label>
+                        <input type="date" class="form-control" id="bookingStartDate">
+                    </div>
+                    <div class="col-md-3">
+                        <label for="bookingEndDate" class="form-label">End Date</label>
+                        <input type="date" class="form-control" id="bookingEndDate">
+                    </div>
+                    <div class="col-md-3">
+                        <label for="bookingInstrument" class="form-label">Instrument</label>
+                        <select class="form-select" id="bookingInstrument">
+                            <option value="">All Instruments</option>
+                            <option value="Piano">Piano</option>
+                            <option value="Guitar">Guitar</option>
+                            <option value="Violin">Violin</option>
+                            <option value="Drums">Drums</option>
+                            <option value="Bass">Bass</option>
+                            <option value="Saxophone">Saxophone</option>
+                            <option value="Trumpet">Trumpet</option>
+                            <option value="Flute">Flute</option>
+                            <option value="Voice">Voice</option>
+                            <option value="Cello">Cello</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button class="btn btn-outline-primary w-100" onclick="searchAvailableTeachers()">
+                            <i class="fas fa-search me-1"></i>Search Teachers
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Available Teachers -->
+                <div class="row" id="availableTeachersSection" style="display: none;">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-chalkboard-teacher me-2"></i>Available Teachers
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="row" id="availableTeachersGrid">
+                                    <!-- Teachers will be populated here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Teacher Availability -->
+                <div class="row" id="teacherAvailabilitySection" style="display: none;">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0">
+                                        <i class="fas fa-clock me-2"></i>Available Time Slots
+                                    </h5>
+                                    <button class="btn btn-outline-secondary btn-sm" onclick="hideTeacherAvailability()">
+                                        <i class="fas fa-arrow-left me-1"></i>Back to Teachers
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <h6 id="selectedTeacherName"></h6>
+                                        <p class="text-muted mb-0" id="selectedTeacherInfo"></p>
+                                    </div>
+                                    <div class="col-md-6 text-end">
+                                        <button class="btn btn-primary" onclick="showBookingModal()">
+                                            <i class="fas fa-calendar-check me-1"></i>Book Selected Slot
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div class="table-responsive">
+                                    <table class="table table-striped table-hover">
+                                        <thead class="table-dark">
+                                            <tr>
+                                                <th>Select</th>
+                                                <th>Date</th>
+                                                <th>Time</th>
+                                                <th>Duration</th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="teacherAvailabilityTable">
+                                            <!-- Availability slots will be populated here -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Profile Section -->
+            <div id="profileSection" class="hidden">
+                <h2 class="mb-4">My Profile</h2>
+                <div class="row">
+                    <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-body">
+                                <h5 class="card-title">Personal Information</h5>
+                                <form id="profileForm">
+                                    <div class="mb-3">
+                                        <label for="profileFirstName" class="form-label">First Name</label>
+                                        <input type="text" class="form-control" id="profileFirstName">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="profileLastName" class="form-label">Last Name</label>
+                                        <input type="text" class="form-control" id="profileLastName">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="profileEmail" class="form-label">Email</label>
+                                        <input type="email" class="form-control" id="profileEmail">
+                                </div>
+                                    <div class="mb-3">
+                                        <label for="profilePhone" class="form-label">Phone Number</label>
+                                        <input type="tel" class="form-control" id="profilePhone">
+                                </div>
+                                    <button type="submit" class="btn btn-primary">Update Profile</button>
+                            </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Teacher Dashboard Section -->
+            <div id="teacherDashboard" class="hidden">
+                <div class="row">
+                    <div class="col-12">
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <h2>Teacher Dashboard</h2>
+                            <button class="btn btn-primary" onclick="showTeacherProfileModal()">
+                                <i class="fas fa-user-edit me-1"></i>Manage Profile
+                            </button>
+                        </div>
+                        
+                        <!-- Profile Status Card -->
+                        <div class="row mb-4">
+                            <div class="col-12">
+                                <div class="card" id="profileStatusCard">
+                                    <div class="card-body">
+                                        <div class="d-flex align-items-center">
+                                            <div class="flex-grow-1">
+                                                <h5 class="card-title mb-1">Teacher Profile Status</h5>
+                                                <p class="card-text mb-0" id="profileStatusText">Loading profile status...</p>
+                                            </div>
+                                            <div id="profileStatusIcon">
+                                                <i class="fas fa-spinner fa-spin fa-2x text-muted"></i>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Teacher Actions -->
+                        <div class="row" id="teacherActions" style="display: none;">
+                            <div class="col-md-2 mb-3">
+                                <div class="card h-100">
+                                    <div class="card-body text-center">
+                                        <i class="fas fa-plus-circle fa-3x text-primary mb-3"></i>
+                                        <h5 class="card-title">Create Lesson</h5>
+                                        <p class="card-text">Add a new lesson offering to your profile.</p>
+                                        <button class="btn btn-primary" onclick="showCreateLessonModal()">
+                                            Create Lesson
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-2 mb-3">
+                                <div class="card h-100">
+                                    <div class="card-body text-center">
+                                        <i class="fas fa-calendar-plus fa-3x text-warning mb-3"></i>
+                                        <h5 class="card-title">Set Availability</h5>
+                                        <p class="card-text">Schedule your available time slots.</p>
+                                        <button class="btn btn-warning" onclick="showAvailabilityModal()">
+                                            Set Availability
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-2 mb-3">
+                                <div class="card h-100">
+                                    <div class="card-body text-center">
+                                        <i class="fas fa-list fa-3x text-info mb-3"></i>
+                                        <h5 class="card-title">My Lessons</h5>
+                                        <p class="card-text">Manage your lesson offerings.</p>
+                                        <button class="btn btn-info" onclick="loadTeacherLessons()">
+                                            View Lessons
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-2 mb-3">
+                                <div class="card h-100">
+                                    <div class="card-body text-center">
+                                        <i class="fas fa-calendar-check fa-3x text-secondary mb-3"></i>
+                                        <h5 class="card-title">Booked Lessons</h5>
+                                        <p class="card-text">View your scheduled lessons.</p>
+                                        <button class="btn btn-secondary" onclick="loadTeacherBookedLessons()">
+                                            View Bookings
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-2 mb-3">
+                                <div class="card h-100">
+                                    <div class="card-body text-center">
+                                        <i class="fas fa-dollar-sign fa-3x text-success mb-3"></i>
+                                        <h5 class="card-title">Earnings</h5>
+                                        <p class="card-text">View your earnings and performance.</p>
+                                        <button class="btn btn-success" onclick="loadTeacherEarnings()">
+                                            View Earnings
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Teacher Lessons Table -->
+                        <div class="row" id="teacherLessonsSection" style="display: none;">
+                            <div class="col-12">
+                    <div class="card">
+                                    <div class="card-header">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <h5 class="mb-0">
+                                                <i class="fas fa-music me-2"></i>My Lessons
+                                            </h5>
+                                            <button class="btn btn-primary btn-sm" onclick="showCreateLessonModal()">
+                                                <i class="fas fa-plus me-1"></i>Add Lesson
+                                            </button>
+                                        </div>
+                                    </div>
+                        <div class="card-body">
+                                        <div class="table-responsive">
+                                            <table class="table table-striped table-hover">
+                                                <thead class="table-dark">
+                                                    <tr>
+                                                        <th>Title</th>
+                                                        <th>Instrument</th>
+                                                        <th>Skill Level</th>
+                                                        <th>Type</th>
+                                                        <th>Duration</th>
+                                                        <th>Price</th>
+                                                        <th>Max Students</th>
+                                                        <th>Status</th>
+                                                        <th>Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="teacherLessonsTable">
+                                                    <!-- Lessons will be populated here -->
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Teacher Availability Section -->
+                        <div class="row" id="teacherAvailabilitySection" style="display: none;">
+                            <div class="col-12">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <h5 class="mb-0">
+                                                <i class="fas fa-calendar-alt me-2"></i>My Availability
+                                            </h5>
+                                            <button class="btn btn-warning btn-sm" onclick="showAvailabilityModal()">
+                                                <i class="fas fa-plus me-1"></i>Add Availability
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="card-body">
+                                        <!-- Date Range Filter -->
+                                        <div class="row mb-3">
+                                            <div class="col-md-4">
+                                                <label for="availabilityStartDate" class="form-label">Start Date</label>
+                                                <input type="date" class="form-control" id="availabilityStartDate">
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label for="availabilityEndDate" class="form-label">End Date</label>
+                                                <input type="date" class="form-control" id="availabilityEndDate">
+                                            </div>
+                                            <div class="col-md-4 d-flex align-items-end">
+                                                <button class="btn btn-outline-primary w-100" onclick="filterAvailability()">
+                                                    <i class="fas fa-filter me-1"></i>Filter
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <!-- Availability Table -->
+                                        <div class="table-responsive">
+                                            <table class="table table-striped table-hover">
+                                                <thead class="table-dark">
+                                                    <tr>
+                                                        <th>Date</th>
+                                                        <th>Start Time</th>
+                                                        <th>End Time</th>
+                                                        <th>Duration</th>
+                                                        <th>Status</th>
+                                                        <th>Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="teacherAvailabilityTable">
+                                                    <!-- Availability will be populated here -->
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Teacher Booked Lessons Section -->
+                        <div class="row" id="teacherBookedLessonsSection" style="display: none;">
+                            <div class="col-12">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <h5 class="mb-0">
+                                                <i class="fas fa-calendar-check me-2"></i>My Booked Lessons
+                                            </h5>
+                                            <button class="btn btn-primary btn-sm" onclick="refreshBookedLessons()">
+                                                <i class="fas fa-sync-alt me-1"></i>Refresh
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="card-body">
+                                        <!-- Date Range Filter -->
+                                        <div class="row mb-3">
+                                            <div class="col-md-3">
+                                                <label for="bookedLessonsStartDate" class="form-label">Start Date</label>
+                                                <input type="date" class="form-control" id="bookedLessonsStartDate">
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label for="bookedLessonsEndDate" class="form-label">End Date</label>
+                                                <input type="date" class="form-control" id="bookedLessonsEndDate">
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label for="bookedLessonsStatus" class="form-label">Status</label>
+                                                <select class="form-select" id="bookedLessonsStatus">
+                                                    <option value="">All Statuses</option>
+                                                    <option value="0">Pending</option>
+                                                    <option value="1">Confirmed</option>
+                                                    <option value="2">Completed</option>
+                                                    <option value="3">Cancelled</option>
+                                                    <option value="4">No Show</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-3 d-flex align-items-end">
+                                                <button class="btn btn-outline-primary w-100" onclick="filterBookedLessons()">
+                                                    <i class="fas fa-filter me-1"></i>Filter
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <!-- Booked Lessons Table -->
+                                        <div class="table-responsive">
+                                            <table class="table table-striped table-hover">
+                                                <thead class="table-dark">
+                                                    <tr>
+                                                        <th>Date & Time</th>
+                                                        <th>Student</th>
+                                                        <th>Lesson</th>
+                                                        <th>Instrument</th>
+                                                        <th>Duration</th>
+                                                        <th>Amount</th>
+                                                        <th>Status</th>
+                                                        <th>Sheet Music</th>
+                                                        <th>Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="teacherBookedLessonsTable">
+                                                    <!-- Booked lessons will be populated here -->
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Teacher Earnings Section -->
+                        <div class="row" id="teacherEarningsSection" style="display: none;">
+                            <div class="col-12">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h5 class="mb-0">
+                                            <i class="fas fa-chart-line me-2"></i>Earnings Overview
+                                        </h5>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="row">
+                                            <div class="col-md-3 mb-3">
+                                                <div class="stats-card">
+                                                    <h5><i class="fas fa-graduation-cap me-2"></i>Total Lessons</h5>
+                                                    <h3 id="totalLessonsCount">0</h3>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3 mb-3">
+                                                <div class="stats-card">
+                                                    <h5><i class="fas fa-dollar-sign me-2"></i>Total Revenue</h5>
+                                                    <h3 id="totalRevenueAmount">$0</h3>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3 mb-3">
+                                                <div class="stats-card">
+                                                    <h5><i class="fas fa-wallet me-2"></i>Your Earnings</h5>
+                                                    <h3 id="teacherEarningsAmount">$0</h3>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3 mb-3">
+                                                <div class="stats-card">
+                                                    <h5><i class="fas fa-percentage me-2"></i>Platform Fees</h5>
+                                                    <h3 id="platformFeesAmount">$0</h3>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin Dashboard Section -->
+            <div id="adminSection" class="hidden">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2>Admin Dashboard</h2>
+                    <button class="btn btn-primary" onclick="refreshAdminData()">
+                        <i class="fas fa-sync-alt me-2"></i>Refresh Data
+                    </button>
+                </div>
+                
+                <!-- Revenue Overview Cards -->
+                <div class="row mb-4">
+                    <div class="col-md-3 mb-3">
+                        <div class="stats-card">
+                            <h5><i class="fas fa-dollar-sign me-2"></i>Total Revenue</h5>
+                            <h3 id="totalRevenue">$0</h3>
+                        </div>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <div class="stats-card">
+                            <h5><i class="fas fa-percentage me-2"></i>Platform Fees</h5>
+                            <h3 id="totalPlatformFees">$0</h3>
+                        </div>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <div class="stats-card">
+                            <h5><i class="fas fa-chalkboard-teacher me-2"></i>Teacher Payouts</h5>
+                            <h3 id="totalTeacherPayouts">$0</h3>
+                        </div>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <div class="stats-card">
+                            <h5><i class="fas fa-book me-2"></i>Total Bookings</h5>
+                            <h3 id="totalBookingsCount">0</h3>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quarterly Revenue Chart -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-chart-bar me-2"></i>Quarterly Revenue Report
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <canvas id="quarterlyRevenueChart" width="400" height="200"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Student Acquisition Sources Report -->
+                <div class="row mb-4">
+                                <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-chart-pie me-2"></i>How Students Found Us
+                                </h5>
+                                    </div>
+                            <div class="card-body">
+                                <canvas id="acquisitionSourceChart" width="400" height="300"></canvas>
+                                </div>
+                                </div>
+                            </div>
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-table me-2"></i>Acquisition Source Breakdown
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-striped">
+                                        <thead>
+                                            <tr>
+                                                <th>Source</th>
+                                                <th>Count</th>
+                                                <th>Percentage</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="acquisitionSourceTable">
+                                            <!-- Data will be populated here -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+                <!-- Instrument Popularity Report -->
+                <div class="row mb-4">
+                    <div class="col-md-8">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-music me-2"></i>Most Popular Instruments
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-striped">
+                                        <thead>
+                                            <tr>
+                                                <th>Rank</th>
+                                                <th>Instrument</th>
+                                                <th>Lessons</th>
+                                                <th>Bookings</th>
+                                                <th>Avg Price</th>
+                                                <th>Virtual</th>
+                                                <th>In-Person</th>
+                                                <th>Percentage</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="instrumentPopularityTable">
+                                            <!-- Data will be populated here -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-chart-bar me-2"></i>Instrument Popularity Chart
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <canvas id="instrumentPopularityChart" width="400" height="300"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+                    
+                <!-- Revenue Distribution Section -->
+                <div class="row mb-4" id="revenueDistributionSection">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0">
+                                        <i class="fas fa-chart-pie me-2"></i>Revenue Distribution Analysis
+                                    </h5>
+                                    <button class="btn btn-primary btn-sm" onclick="refreshRevenueDistribution()">
+                                        <i class="fas fa-sync-alt me-1"></i>Refresh
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <!-- Revenue Overview Cards -->
+                                <div class="row mb-4">
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-dollar-sign me-2"></i>Total Revenue</h5>
+                                            <h3 id="totalRevenueAmount">$0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-chart-line me-2"></i>Top 50% Revenue</h5>
+                                            <h3 id="top50PercentRevenue">$0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-percentage me-2"></i>Top 50% Percentage</h5>
+                                            <h3 id="top50PercentPercentage">0%</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-music me-2"></i>Key Instruments</h5>
+                                            <h3 id="keyInstrumentsCount">0</h3>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Revenue Distribution Charts -->
+                                <div class="row mb-4">
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6 class="mb-0">Revenue Distribution by Instrument</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="revenueDistributionChart" width="400" height="300"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6 class="mb-0">Top 50% Revenue Breakdown</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="top50PercentChart" width="400" height="300"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Revenue Distribution Table -->
+                                <div class="row">
+                                    <div class="col-12">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <div class="d-flex justify-content-between align-items-center">
+                                                    <h6 class="mb-0">Detailed Revenue Distribution</h6>
+                                                    <div class="btn-group" role="group">
+                                                        <button class="btn btn-outline-primary btn-sm" onclick="filterRevenueDistribution('all')">All Instruments</button>
+                                                        <button class="btn btn-outline-success btn-sm" onclick="filterRevenueDistribution('top50')">Top 50%</button>
+                                                        <button class="btn btn-outline-warning btn-sm" onclick="filterRevenueDistribution('bottom50')">Bottom 50%</button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="table-responsive">
+                                                    <table class="table table-striped">
+                                                        <thead class="table-dark">
+                                                            <tr>
+                                                                <th>Instrument</th>
+                                                                <th>Total Bookings</th>
+                                                                <th>Total Revenue</th>
+                                                                <th>Revenue %</th>
+                                                                <th>Cumulative %</th>
+                                                                <th>Avg Revenue</th>
+                                                                <th>Status</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody id="revenueDistributionTable">
+                                                            <!-- Revenue distribution data will be populated here -->
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Student Retention Section -->
+                <div class="row mb-4" id="studentRetentionSection">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0">
+                                        <i class="fas fa-chart-line me-2"></i>Student Retention Analysis
+                                    </h5>
+                                    <button class="btn btn-primary btn-sm" onclick="refreshStudentRetention()">
+                                        <i class="fas fa-sync-alt me-1"></i>Refresh
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <!-- Retention Overview Cards -->
+                                <div class="row mb-4">
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-users me-2"></i>Total Students</h5>
+                                            <h3 id="totalStudentsRetention">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-redo me-2"></i>Repeat Students</h5>
+                                            <h3 id="repeatStudentsCount">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-user-times me-2"></i>Single Lesson</h5>
+                                            <h3 id="singleLessonStudents">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-percentage me-2"></i>Retention Rate</h5>
+                                            <h3 id="retentionRate">0%</h3>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Retention Chart -->
+                                <div class="row mb-4">
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6 class="mb-0">Student Retention Breakdown</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="retentionChart" width="400" height="200"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6 class="mb-0">Retention Rate Gauge</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="retentionGauge" width="400" height="200"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Student Details Table -->
+                                <div class="row">
+                                    <div class="col-12">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <div class="d-flex justify-content-between align-items-center">
+                                                    <h6 class="mb-0">Student Retention Details</h6>
+                                                    <div class="btn-group" role="group">
+                                                        <button class="btn btn-outline-primary btn-sm" onclick="filterStudents('all')">All Students</button>
+                                                        <button class="btn btn-outline-success btn-sm" onclick="filterStudents('repeat')">Repeat Students</button>
+                                                        <button class="btn btn-outline-warning btn-sm" onclick="filterStudents('single')">Single Lesson</button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="table-responsive">
+                                                    <table class="table table-striped">
+                                                        <thead class="table-dark">
+                                                            <tr>
+                                                                <th>Student Name</th>
+                                                                <th>Email</th>
+                                                                <th>Total Lessons</th>
+                                                                <th>First Lesson</th>
+                                                                <th>Last Lesson</th>
+                                                                <th>Status</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody id="studentRetentionTable">
+                                                            <!-- Student retention data will be populated here -->
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- User Statistics Section -->
+                <div class="row mb-4" id="userStatisticsSection">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0">
+                                        <i class="fas fa-users me-2"></i>User Statistics
+                                    </h5>
+                                    <button class="btn btn-primary btn-sm" onclick="refreshUserStatistics()">
+                                        <i class="fas fa-sync-alt me-1"></i>Refresh
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <!-- User Count Cards -->
+                                <div class="row mb-4">
+                                    <div class="col-md-2 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-users me-2"></i>Total Users</h5>
+                                            <h3 id="totalUsersCount">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-chalkboard-teacher me-2"></i>Teachers</h5>
+                                            <h3 id="teachersCount">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-graduation-cap me-2"></i>Students</h5>
+                                            <h3 id="studentsCount">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-user-shield me-2"></i>Admins</h5>
+                                            <h3 id="adminsCount">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-user-check me-2"></i>Active Users</h5>
+                                            <h3 id="activeUsersCount">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-user-times me-2"></i>Inactive Users</h5>
+                                            <h3 id="inactiveUsersCount">0</h3>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- User Engagement Chart -->
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6 class="mb-0">User Engagement by Role</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="userEngagementChart" width="400" height="200"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6 class="mb-0">Recent User Registrations</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="userRegistrationChart" width="400" height="200"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- User Engagement Table -->
+                                <div class="row mt-4">
+                                    <div class="col-12">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6 class="mb-0">Detailed User Engagement</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="table-responsive">
+                                                    <table class="table table-striped">
+                                                        <thead class="table-dark">
+                                                            <tr>
+                                                                <th>User Type</th>
+                                                                <th>Total Users</th>
+                                                                <th>Active Users</th>
+                                                                <th>New (30 days)</th>
+                                                                <th>New (7 days)</th>
+                                                                <th>Engagement Rate</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody id="userEngagementTable">
+                                                            <!-- User engagement data will be populated here -->
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Admin Calendar Section -->
+                <div class="row mb-4" id="adminCalendarSection">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0">
+                                        <i class="fas fa-calendar me-2"></i>Admin Calendar
+                                    </h5>
+                                    <div class="btn-group" role="group">
+                                        <button class="btn btn-outline-primary btn-sm" onclick="setCalendarView('day')">
+                                            <i class="fas fa-calendar-day me-1"></i>Day
+                                        </button>
+                                        <button class="btn btn-outline-primary btn-sm" onclick="setCalendarView('week')">
+                                            <i class="fas fa-calendar-week me-1"></i>Week
+                                        </button>
+                                        <button class="btn btn-outline-primary btn-sm active" onclick="setCalendarView('month')">
+                                            <i class="fas fa-calendar-alt me-1"></i>Month
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <!-- Calendar Navigation -->
+                                <div class="row mb-3">
+                                    <div class="col-md-6">
+                                        <div class="d-flex align-items-center">
+                                            <button class="btn btn-outline-secondary me-2" onclick="previousPeriod()">
+                                                <i class="fas fa-chevron-left"></i>
+                                            </button>
+                                            <h4 class="mb-0" id="calendarTitle">January 2024</h4>
+                                            <button class="btn btn-outline-secondary ms-2" onclick="nextPeriod()">
+                                                <i class="fas fa-chevron-right"></i>
+                                            </button>
+                                            <button class="btn btn-outline-primary ms-3" onclick="goToToday()">
+                                                <i class="fas fa-home me-1"></i>Today
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6 text-end">
+                                        <button class="btn btn-primary" onclick="refreshCalendar()">
+                                            <i class="fas fa-sync-alt me-1"></i>Refresh
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Calendar Display -->
+                                <div id="calendarDisplay">
+                                    <!-- Calendar will be rendered here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lesson Schedule Management -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0">
+                                        <i class="fas fa-calendar-alt me-2"></i>Lesson Schedule Management
+                                    </h5>
+                                    <button class="btn btn-primary btn-sm" onclick="refreshLessonBookings()">
+                                        <i class="fas fa-sync-alt me-1"></i>Refresh
+                                    </button>
+                    </div>
+                </div>
+                            <div class="card-body">
+                                <!-- Filters and Sorting -->
+                                <div class="row mb-3">
+                                    <div class="col-md-3">
+                                        <label for="teacherFilter" class="form-label">Filter by Teacher</label>
+                                        <input type="text" class="form-control" id="teacherFilter" placeholder="Enter teacher name">
+            </div>
+                                    <div class="col-md-3">
+                                        <label for="studentFilter" class="form-label">Filter by Student</label>
+                                        <input type="text" class="form-control" id="studentFilter" placeholder="Enter student name">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label for="sortBy" class="form-label">Sort By</label>
+                                        <select class="form-select" id="sortBy">
+                                            <option value="date">Date (Ascending)</option>
+                                            <option value="date_desc">Date (Descending)</option>
+                                            <option value="teacher">Teacher Name</option>
+                                            <option value="student">Student Name</option>
+                                            <option value="instrument">Instrument</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3 d-flex align-items-end">
+                                        <button class="btn btn-outline-primary w-100" onclick="applyLessonFilters()">
+                                            <i class="fas fa-filter me-1"></i>Apply Filters
+                                        </button>
+        </div>
+    </div>
+
+                                <!-- Lesson Bookings Table -->
+                                <div class="table-responsive">
+                                    <table class="table table-striped table-hover">
+                                        <thead class="table-dark">
+                                            <tr>
+                                                <th onclick="sortTable('date')" style="cursor: pointer;">
+                                                    Date & Time <i class="fas fa-sort"></i>
+                                                </th>
+                                                <th onclick="sortTable('student')" style="cursor: pointer;">
+                                                    Student <i class="fas fa-sort"></i>
+                                                </th>
+                                                <th onclick="sortTable('teacher')" style="cursor: pointer;">
+                                                    Teacher <i class="fas fa-sort"></i>
+                                                </th>
+                                                <th onclick="sortTable('instrument')" style="cursor: pointer;">
+                                                    Instrument <i class="fas fa-sort"></i>
+                                                </th>
+                                                <th>Lesson Details</th>
+                                                <th>Duration</th>
+                                                <th>Amount</th>
+                                                <th>Status</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="lessonBookingsTable">
+                                            <!-- Lesson bookings will be populated here -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Bookings Table -->
+                <div class="row">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">
+                                    <i class="fas fa-list me-2"></i>Recent Bookings
+                                </h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-striped">
+                                        <thead>
+                                            <tr>
+                                                <th>Student</th>
+                                                <th>Teacher</th>
+                                                <th>Lesson</th>
+                                                <th>Date</th>
+                                                <th>Amount</th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="recentBookingsTable">
+                                            <!-- Bookings will be populated here -->
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Student Revenue Report Section -->
+                <div class="row mb-4" id="studentRevenueSection">
+                    <div class="col-12">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <h5 class="mb-0">
+                                        <i class="fas fa-chart-pie me-2"></i>Student Revenue Analysis
+                                    </h5>
+                                    <div class="btn-group" role="group">
+                                        <button class="btn btn-primary btn-sm" onclick="refreshStudentRevenue()">
+                                            <i class="fas fa-sync-alt me-1"></i>Refresh
+                                        </button>
+                                        <button class="btn btn-outline-primary btn-sm" onclick="exportStudentRevenue()">
+                                            <i class="fas fa-download me-1"></i>Export
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <!-- Date Range Filter -->
+                                <div class="row mb-4">
+                                    <div class="col-md-4">
+                                        <label for="studentRevenueStartDate" class="form-label">Start Date</label>
+                                        <input type="date" class="form-control" id="studentRevenueStartDate">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="studentRevenueEndDate" class="form-label">End Date</label>
+                                        <input type="date" class="form-control" id="studentRevenueEndDate">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">&nbsp;</label>
+                                        <div>
+                                            <button class="btn btn-primary" onclick="loadStudentRevenueReport()">
+                                                <i class="fas fa-search me-1"></i>Generate Report
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Revenue Overview Cards -->
+                                <div class="row mb-4">
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-dollar-sign me-2"></i>Total Revenue</h5>
+                                            <h3 id="studentTotalRevenue">$0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-users me-2"></i>Total Students</h5>
+                                            <h3 id="studentTotalStudents">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-star me-2"></i>Top 50% Students</h5>
+                                            <h3 id="studentTop50Count">0</h3>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 mb-3">
+                                        <div class="stats-card text-center">
+                                            <h5><i class="fas fa-percentage me-2"></i>Top 50% Revenue</h5>
+                                            <h3 id="studentTop50Revenue">$0</h3>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Revenue Charts -->
+                                <div class="row mb-4">
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6 class="mb-0">Student Revenue Distribution</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="studentRevenueChart" width="400" height="300"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <h6 class="mb-0">Top 50% Revenue Breakdown</h6>
+                                            </div>
+                                            <div class="card-body">
+                                                <canvas id="studentTop50Chart" width="400" height="300"></canvas>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Student Revenue Table -->
+                                <div class="row">
+                                    <div class="col-12">
+                                        <div class="card">
+                                            <div class="card-header">
+                                                <div class="d-flex justify-content-between align-items-center">
+                                                    <h6 class="mb-0">Student Revenue Details</h6>
+                                                    <div class="btn-group" role="group">
+                                                        <button class="btn btn-outline-primary btn-sm" onclick="filterStudentRevenue('all')">All Students</button>
+                                                        <button class="btn btn-outline-success btn-sm" onclick="filterStudentRevenue('top50')">Top 50%</button>
+                                                        <button class="btn btn-outline-warning btn-sm" onclick="filterStudentRevenue('bottom50')">Bottom 50%</button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="card-body">
+                                                <div class="table-responsive">
+                                                    <table class="table table-striped">
+                                                        <thead class="table-dark">
+                                                            <tr>
+                                                                <th>Student</th>
+                                                                <th>Email</th>
+                                                                <th>Total Bookings</th>
+                                                                <th>Completed</th>
+                                                                <th>Cancelled</th>
+                                                                <th>Total Revenue</th>
+                                                                <th>Revenue %</th>
+                                                                <th>Cumulative %</th>
+                                                                <th>Avg Revenue</th>
+                                                                <th>First Booking</th>
+                                                                <th>Last Booking</th>
+                                                                <th>Status</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody id="studentRevenueTable">
+                                                            <!-- Student revenue data will be populated here -->
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Login Modal -->
+    <div class="modal fade" id="loginModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Login</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                    <div class="modal-body">
+                    <form id="loginForm">
+                        <div class="mb-3">
+                            <label for="loginEmail" class="form-label">Email</label>
+                            <input type="email" class="form-control" id="loginEmail" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="loginPassword" class="form-label">Password</label>
+                            <input type="password" class="form-control" id="loginPassword" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Login</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Register Modal -->
+    <div class="modal fade" id="registerModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Sign Up</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                    <div class="modal-body">
+                    <form id="registerForm">
+                        <div class="mb-3">
+                            <label for="registerFirstName" class="form-label">First Name</label>
+                            <input type="text" class="form-control" id="registerFirstName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="registerLastName" class="form-label">Last Name</label>
+                            <input type="text" class="form-control" id="registerLastName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="registerEmail" class="form-label">Email</label>
+                            <input type="email" class="form-control" id="registerEmail" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="registerPhone" class="form-label">Phone Number</label>
+                            <input type="tel" class="form-control" id="registerPhone">
+                        </div>
+                        <div class="mb-3">
+                            <label for="registerPassword" class="form-label">Password</label>
+                            <input type="password" class="form-control" id="registerPassword" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="registerRole" class="form-label">I am a</label>
+                            <select class="form-select" id="registerRole" required>
+                                <option value="">Select Role</option>
+                                <option value="2">Student</option>
+                                <option value="1">Teacher</option>
+                            </select>
+                        </div>
+                        <div class="mb-3 hidden" id="acquisitionSourceField">
+                            <label for="registerAcquisitionSource" class="form-label">How did you hear about Freelance Music?</label>
+                            <select class="form-select" id="registerAcquisitionSource">
+                                <option value="">Select how you heard about us</option>
+                                <option value="Google Search">Google Search</option>
+                                <option value="Social Media">Social Media (Facebook, Instagram, etc.)</option>
+                                <option value="Friend Referral">Friend Referral</option>
+                                <option value="Facebook Ad">Facebook Advertisement</option>
+                                <option value="Google Ad">Google Advertisement</option>
+                                <option value="Music School Partnership">Music School Partnership</option>
+                                <option value="YouTube">YouTube</option>
+                                <option value="TikTok">TikTok</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Sign Up</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student Booking Modal -->
+    <div class="modal fade" id="studentBookingModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Confirm Lesson Booking</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="studentBookingForm">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h6>Lesson Details</h6>
+                                <p><strong>Teacher:</strong> <span id="bookingTeacherName"></span></p>
+                                <p><strong>Date & Time:</strong> <span id="bookingDateTime"></span></p>
+                                <p><strong>Duration:</strong> <span id="bookingDuration"></span></p>
+                                <p><strong>Amount:</strong> <span id="bookingAmount"></span></p>
+                            </div>
+                            <div class="col-md-6">
+                                <h6>Additional Information</h6>
+                                <div class="mb-3">
+                                    <label for="bookingNotes" class="form-label">Notes (Optional)</label>
+                                    <textarea class="form-control" id="bookingNotes" rows="3" placeholder="Any special requests or notes for the teacher..."></textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Sheet Music Upload Section -->
+                        <div class="row mt-4">
+                            <div class="col-12">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h6 class="mb-0">
+                                            <i class="fas fa-music me-2"></i>Sheet Music Upload
+                                        </h6>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="mb-3">
+                                            <label for="sheetMusicFile" class="form-label">Upload Sheet Music (PDF or Image)</label>
+                                            <input type="file" class="form-control" id="sheetMusicFile" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp" onchange="handleSheetMusicUpload()">
+                                            <div class="form-text">Supported formats: PDF, JPG, PNG, GIF, WebP (Max 10MB)</div>
+                                        </div>
+                                        
+                                        <div id="sheetMusicDetails" style="display: none;">
+                                            <div class="row">
+                                                <div class="col-md-6 mb-3">
+                                                    <label for="sheetMusicTitle" class="form-label">Title</label>
+                                                    <input type="text" class="form-control" id="sheetMusicTitle" placeholder="e.g., Sonata in C Major">
+                                                </div>
+                                                <div class="col-md-6 mb-3">
+                                                    <label for="sheetMusicComposer" class="form-label">Composer</label>
+                                                    <input type="text" class="form-control" id="sheetMusicComposer" placeholder="e.g., Beethoven">
+                                                </div>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="sheetMusicDescription" class="form-label">Description (Optional)</label>
+                                                <textarea class="form-control" id="sheetMusicDescription" rows="2" placeholder="Any notes about this piece..."></textarea>
+                                            </div>
+                                            <div class="d-flex gap-2">
+                                                <button type="button" class="btn btn-primary" onclick="uploadSheetMusic()">
+                                                    <i class="fas fa-upload me-1"></i>Upload Sheet Music
+                                                </button>
+                                                <button type="button" class="btn btn-outline-secondary" onclick="cancelSheetMusicUpload()">
+                                                    <i class="fas fa-times me-1"></i>Cancel
+                                                </button>
+                                            </div>
+                                        </div>
+                                        
+                                        <div id="uploadedSheetMusic" class="mt-3">
+                                            <!-- Uploaded sheet music will be displayed here -->
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Recurring Booking Options -->
+                        <div class="row mt-4">
+                            <div class="col-12">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h6 class="mb-0">
+                                            <i class="fas fa-repeat me-2"></i>Recurring Lessons
+                                        </h6>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="form-check mb-3">
+                                            <input class="form-check-input" type="checkbox" id="isRecurringBooking" onchange="toggleRecurringOptions()">
+                                            <label class="form-check-label" for="isRecurringBooking">
+                                                <strong>Make this a recurring lesson series</strong>
+                                            </label>
+                                        </div>
+                                        
+                                        <div id="recurringOptions" style="display: none;">
+                                            <div class="row">
+                                                <div class="col-md-6 mb-3">
+                                                    <label for="recurringFrequency" class="form-label">Frequency</label>
+                                                    <select class="form-select" id="recurringFrequency">
+                                                        <option value="0">Weekly</option>
+                                                        <option value="1">Bi-weekly (Every 2 weeks)</option>
+                                                        <option value="2">Monthly</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-6 mb-3">
+                                                    <label for="recurringEndDate" class="form-label">End Date (Optional)</label>
+                                                    <input type="date" class="form-control" id="recurringEndDate" placeholder="Leave empty for ongoing">
+                                                </div>
+                                            </div>
+                                            
+                                            <div class="alert alert-info">
+                                                <h6><i class="fas fa-info-circle me-2"></i>Recurring Lesson Information</h6>
+                                                <p class="mb-1">• All future lessons will be automatically scheduled</p>
+                                                <p class="mb-1">• You can cancel individual lessons in the series</p>
+                                                <p class="mb-0">• You can cancel the entire series at any time</p>
+                                            </div>
+                                            
+                                            <div id="recurringPreview" class="alert alert-warning" style="display: none;">
+                                                <h6><i class="fas fa-calendar me-2"></i>Upcoming Lessons Preview</h6>
+                                                <div id="recurringLessonsList"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="alert alert-info">
+                            <h6><i class="fas fa-info-circle me-2"></i>Booking Information</h6>
+                            <p class="mb-1">Your lesson will be confirmed once payment is processed.</p>
+                            <p class="mb-0">You will receive an email confirmation with lesson details.</p>
+                        </div>
+                    </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="confirmStudentBooking()">
+                        <i class="fas fa-calendar-check me-1"></i>Confirm Booking
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Booking Modal -->
+    <div class="modal fade" id="bookingModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Book Lesson</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6>Lesson Details</h6>
+                            <div id="lessonDetails"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>Schedule</h6>
+                            <div class="mb-3">
+                                <label for="bookingDate" class="form-label">Date</label>
+                                <input type="date" class="form-control" id="bookingDate" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="bookingTime" class="form-label">Time</label>
+                                <input type="time" class="form-control" id="bookingTime" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="bookingNotes" class="form-label">Notes (Optional)</label>
+                                <textarea class="form-control" id="bookingNotes" rows="3"></textarea>
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="proceedToPayment()">Proceed to Payment</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Modal -->
+    <div class="modal fade" id="paymentModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Payment Information</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="payment-form">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h6>Booking Summary</h6>
+                                <div id="bookingSummary"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <h6>Payment Details</h6>
+                                <form id="paymentForm">
+                                    <div class="mb-3">
+                                        <label for="cardNumber" class="form-label">Card Number</label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control" id="cardNumber" placeholder="1234 5678 9012 3456" required oninput="formatCardNumber(this)" onblur="validateCardField('cardNumber')">
+                                            <span class="input-group-text" id="cardBrandIcon">
+                                                <i class="fas fa-credit-card"></i>
+                                            </span>
+                                        </div>
+                                        <div id="cardNumberError" class="invalid-feedback"></div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="cardHolder" class="form-label">Card Holder Name</label>
+                                        <input type="text" class="form-control" id="cardHolder" required onblur="validateCardField('cardHolder')">
+                                        <div id="cardHolderError" class="invalid-feedback"></div>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <label for="expiryDate" class="form-label">Expiry Date</label>
+                                            <input type="text" class="form-control" id="expiryDate" placeholder="MM/YY" required oninput="formatExpiryDate(this)" onblur="validateCardField('expiryDate')">
+                                            <div id="expiryDateError" class="invalid-feedback"></div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label for="cvv" class="form-label">CVV</label>
+                                            <input type="text" class="form-control" id="cvv" placeholder="123" required oninput="formatCvv(this)" onblur="validateCardField('cvv')">
+                                            <div id="cvvError" class="invalid-feedback"></div>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Card Validation Status -->
+                                    <div id="cardValidationStatus" class="mt-3" style="display: none;">
+                                        <div class="alert alert-info">
+                                            <i class="fas fa-spinner fa-spin me-2"></i>
+                                            <span id="validationMessage">Validating card details...</span>
+                                        </div>
+                                    </div>
+                                    
+                                    <div id="cardValidationResult" class="mt-3" style="display: none;">
+                                        <!-- Validation results will be shown here -->
+                                    </div>
+                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-success" onclick="processPayment()">
+                        <i class="fas fa-credit-card me-2"></i>Pay Now
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Availability Modal -->
+    <div class="modal fade" id="availabilityModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Set Availability</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="availabilityForm">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="availabilityDate" class="form-label">Date <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control" id="availabilityDate" required>
+                                <div class="invalid-feedback">Date is required</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="availabilityStartTime" class="form-label">Start Time <span class="text-danger">*</span></label>
+                                <input type="time" class="form-control" id="availabilityStartTime" required>
+                                <div class="invalid-feedback">Start time is required</div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="availabilityEndTime" class="form-label">End Time <span class="text-danger">*</span></label>
+                                <input type="time" class="form-control" id="availabilityEndTime" required>
+                                <div class="invalid-feedback">End time is required</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="availabilityDuration" class="form-label">Lesson Duration <span class="text-danger">*</span></label>
+                                <select class="form-select" id="availabilityDuration" required>
+                                    <option value="30">30 minutes</option>
+                                    <option value="45">45 minutes</option>
+                                    <option value="60">1 hour</option>
+                                    <option value="90">1.5 hours</option>
+                                    <option value="120">2 hours</option>
+                                    <option value="custom">Custom Duration</option>
+                                </select>
+                                <div class="invalid-feedback">Duration is required</div>
+                            </div>
+                        </div>
+
+                        <!-- Custom Duration Input -->
+                        <div class="row" id="customDurationRow" style="display: none;">
+                            <div class="col-md-6 mb-3">
+                                <label for="customDurationMinutes" class="form-label">Custom Duration (minutes) <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control" id="customDurationMinutes" min="15" max="240" step="15" placeholder="e.g., 75">
+                                <div class="form-text">Duration must be between 15 and 240 minutes, in 15-minute increments</div>
+                                <div class="invalid-feedback">Custom duration is required</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Duration Preview</label>
+                                <div class="form-control-plaintext" id="durationPreview">Select duration above</div>
+                            </div>
+                        </div>
+
+                        <!-- Bulk Availability -->
+                        <div class="alert alert-info">
+                            <h6><i class="fas fa-info-circle me-2"></i>Bulk Availability</h6>
+                            <p class="mb-2">You can add multiple slots with your chosen duration at once:</p>
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <label for="bulkStartDate" class="form-label">Start Date</label>
+                                    <input type="date" class="form-control" id="bulkStartDate">
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="bulkEndDate" class="form-label">End Date</label>
+                                    <input type="date" class="form-control" id="bulkEndDate">
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="bulkTimeSlots" class="form-label">Time Slots</label>
+                                    <select class="form-select" id="bulkTimeSlots">
+                                        <option value="">Select time slots</option>
+                                        <option value="morning">Morning (9:00 AM - 12:00 PM)</option>
+                                        <option value="afternoon">Afternoon (1:00 PM - 5:00 PM)</option>
+                                        <option value="evening">Evening (6:00 PM - 9:00 PM)</option>
+                                        <option value="custom">Custom Range</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="row mt-2" id="customTimeRange" style="display: none;">
+                                <div class="col-md-6">
+                                    <label for="customStartTime" class="form-label">Start Time</label>
+                                    <input type="time" class="form-control" id="customStartTime">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="customEndTime" class="form-label">End Time</label>
+                                    <input type="time" class="form-control" id="customEndTime">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Preview -->
+                        <div class="alert alert-warning" id="availabilityPreview" style="display: none;">
+                            <h6><i class="fas fa-clock me-2"></i>Availability Preview</h6>
+                            <div id="previewSlots"></div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="saveAvailability()">
+                        <i class="fas fa-save me-1"></i>Save Availability
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Lesson Modal -->
+    <div class="modal fade" id="createLessonModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create New Lesson</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="createLessonForm">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="lessonTitle" class="form-label">Lesson Title <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="lessonTitle" placeholder="e.g., Beginner Piano Fundamentals" required>
+                                <div class="invalid-feedback">Title is required</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="lessonInstrument" class="form-label">Instrument <span class="text-danger">*</span></label>
+                                <select class="form-select" id="lessonInstrument" required>
+                                    <option value="">Select Instrument</option>
+                                    <option value="Piano">Piano</option>
+                                    <option value="Guitar">Guitar</option>
+                                    <option value="Violin">Violin</option>
+                                    <option value="Drums">Drums</option>
+                                    <option value="Bass">Bass</option>
+                                    <option value="Saxophone">Saxophone</option>
+                                    <option value="Trumpet">Trumpet</option>
+                                    <option value="Flute">Flute</option>
+                                    <option value="Voice">Voice</option>
+                                    <option value="Cello">Cello</option>
+                                </select>
+                                <div class="invalid-feedback">Instrument is required</div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="lessonSkillLevel" class="form-label">Skill Level <span class="text-danger">*</span></label>
+                                <select class="form-select" id="lessonSkillLevel" required>
+                                    <option value="">Select Skill Level</option>
+                                    <option value="Beginner">Beginner</option>
+                                    <option value="Intermediate">Intermediate</option>
+                                    <option value="Advanced">Advanced</option>
+                                    <option value="All Levels">All Levels</option>
+                                </select>
+                                <div class="invalid-feedback">Skill level is required</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="lessonType" class="form-label">Lesson Type <span class="text-danger">*</span></label>
+                                <select class="form-select" id="lessonType" required>
+                                    <option value="0">Virtual</option>
+                                    <option value="1">In-Person</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="lessonDuration" class="form-label">Duration (minutes) <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control" id="lessonDuration" min="15" max="180" step="15" placeholder="60" required>
+                                <div class="form-text">15, 30, 45, 60, 90, or 120 minutes</div>
+                                <div class="invalid-feedback">Duration must be between 15 and 180 minutes</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="lessonPrice" class="form-label">Price per Lesson ($) <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control" id="lessonPrice" min="0" step="0.01" placeholder="50.00" required>
+                                <div class="invalid-feedback">Price must be greater than 0</div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="lessonMaxStudents" class="form-label">Max Students <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control" id="lessonMaxStudents" min="1" max="10" placeholder="1" required>
+                                <div class="form-text">Maximum number of students for this lesson</div>
+                                <div class="invalid-feedback">Max students must be between 1 and 10</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="lessonLocation" class="form-label">Location</label>
+                                <input type="text" class="form-control" id="lessonLocation" placeholder="Your studio address or 'Online'">
+                                <div class="form-text">Leave blank for virtual lessons</div>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="lessonDescription" class="form-label">Description <span class="text-danger">*</span></label>
+                            <textarea class="form-control" id="lessonDescription" rows="4" placeholder="Describe what students will learn in this lesson..." required></textarea>
+                            <div class="invalid-feedback">Description is required</div>
+                        </div>
+
+                        <!-- Pricing Information -->
+                        <div class="alert alert-info">
+                            <h6><i class="fas fa-info-circle me-2"></i>Pricing Information</h6>
+                            <p class="mb-1"><strong>Your Earnings:</strong> <span id="teacherEarningsPreview">$0.00</span></p>
+                            <p class="mb-0"><strong>Platform Fee (15%):</strong> <span id="platformFeePreview">$0.00</span></p>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="saveLesson()">
+                        <i class="fas fa-save me-1"></i>Create Lesson
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student Profile Modal -->
+    <div class="modal fade" id="studentProfileModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Student Profile</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="studentProfileForm">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="studentPreferredInstruments" class="form-label">Preferred Instruments <span class="text-danger">*</span></label>
+                                <select class="form-select" id="studentPreferredInstruments" multiple required>
+                                    <option value="Piano">Piano</option>
+                                    <option value="Guitar">Guitar</option>
+                                    <option value="Violin">Violin</option>
+                                    <option value="Drums">Drums</option>
+                                    <option value="Bass">Bass</option>
+                                    <option value="Saxophone">Saxophone</option>
+                                    <option value="Trumpet">Trumpet</option>
+                                    <option value="Flute">Flute</option>
+                                    <option value="Voice">Voice</option>
+                                    <option value="Cello">Cello</option>
+                                </select>
+                                <div class="form-text">Hold Ctrl/Cmd to select multiple instruments</div>
+                                <div class="invalid-feedback">At least one instrument must be selected</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="studentSkillLevel" class="form-label">Current Skill Level <span class="text-danger">*</span></label>
+                                <select class="form-select" id="studentSkillLevel" required>
+                                    <option value="">Select Skill Level</option>
+                                    <option value="Beginner">Beginner</option>
+                                    <option value="Intermediate">Intermediate</option>
+                                    <option value="Advanced">Advanced</option>
+                                </select>
+                                <div class="invalid-feedback">Skill level is required</div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="studentLearningGoals" class="form-label">Learning Goals <span class="text-danger">*</span></label>
+                                <textarea class="form-control" id="studentLearningGoals" rows="4" placeholder="Describe what you want to achieve with music lessons..." required></textarea>
+                                <div class="invalid-feedback">Learning goals are required</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="studentAcquisitionSource" class="form-label">How did you hear about us? <span class="text-danger">*</span></label>
+                                <select class="form-select" id="studentAcquisitionSource" required>
+                                    <option value="">Select an option</option>
+                                    <option value="Google Search">Google Search</option>
+                                    <option value="Social Media">Social Media</option>
+                                    <option value="Friend/Family">Friend/Family</option>
+                                    <option value="Music Store">Music Store</option>
+                                    <option value="School">School</option>
+                                    <option value="Advertisement">Advertisement</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                                <div class="invalid-feedback">Acquisition source is required</div>
+                            </div>
+                        </div>
+
+                        <!-- Profile Information -->
+                        <div class="alert alert-info">
+                            <h6><i class="fas fa-info-circle me-2"></i>Profile Information</h6>
+                            <p class="mb-1">Your profile helps us match you with the right teachers and lessons.</p>
+                            <p class="mb-0">You can update this information anytime from your dashboard.</p>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="saveStudentProfile()">
+                        <i class="fas fa-save me-1"></i>Save Profile
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Teacher Profile Modal -->
+    <div class="modal fade" id="teacherProfileModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Teacher Profile</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="teacherProfileForm">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="teacherBio" class="form-label">Bio <span class="text-danger">*</span></label>
+                                <textarea class="form-control" id="teacherBio" rows="4" placeholder="Tell students about your teaching experience and approach..." required></textarea>
+                                <div class="invalid-feedback">Bio is required</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="teacherHourlyRate" class="form-label">Hourly Rate ($) <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control" id="teacherHourlyRate" min="0" step="0.01" placeholder="50.00" required>
+                                <div class="invalid-feedback">Hourly rate must be greater than 0</div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="teacherInstruments" class="form-label">Instruments <span class="text-danger">*</span></label>
+                                <select class="form-select" id="teacherInstruments" multiple required>
+                                    <option value="Piano">Piano</option>
+                                    <option value="Guitar">Guitar</option>
+                                    <option value="Violin">Violin</option>
+                                    <option value="Drums">Drums</option>
+                                    <option value="Bass">Bass</option>
+                                    <option value="Saxophone">Saxophone</option>
+                                    <option value="Trumpet">Trumpet</option>
+                                    <option value="Flute">Flute</option>
+                                    <option value="Voice">Voice</option>
+                                    <option value="Cello">Cello</option>
+                                </select>
+                                <div class="form-text">Hold Ctrl/Cmd to select multiple instruments</div>
+                                <div class="invalid-feedback">At least one instrument must be selected</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="teacherSpecialties" class="form-label">Specialties</label>
+                                <select class="form-select" id="teacherSpecialties" multiple>
+                                    <option value="Classical">Classical</option>
+                                    <option value="Jazz">Jazz</option>
+                                    <option value="Rock">Rock</option>
+                                    <option value="Pop">Pop</option>
+                                    <option value="Blues">Blues</option>
+                                    <option value="Country">Country</option>
+                                    <option value="Folk">Folk</option>
+                                    <option value="Electronic">Electronic</option>
+                                    <option value="Music Theory">Music Theory</option>
+                                    <option value="Composition">Composition</option>
+                                </select>
+                                <div class="form-text">Hold Ctrl/Cmd to select multiple specialties</div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="teacherExperience" class="form-label">Years of Experience <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control" id="teacherExperience" min="0" placeholder="5" required>
+                                <div class="invalid-feedback">Experience years cannot be negative</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="teacherEducation" class="form-label">Education <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="teacherEducation" placeholder="Bachelor of Music, Berklee College of Music" required>
+                                <div class="invalid-feedback">Education is required</div>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="teacherLocation" class="form-label">Location <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="teacherLocation" placeholder="New York, NY" required>
+                                <div class="invalid-feedback">Location is required</div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="teacherProfileImage" class="form-label">Profile Image URL</label>
+                                <input type="url" class="form-control" id="teacherProfileImage" placeholder="https://example.com/image.jpg">
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Lesson Types</label>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="teacherVirtualLessons" checked>
+                                    <label class="form-check-label" for="teacherVirtualLessons">
+                                        Virtual Lessons
+                                    </label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="teacherInPersonLessons" checked>
+                                    <label class="form-check-label" for="teacherInPersonLessons">
+                                        In-Person Lessons
+                                    </label>
+                                </div>
+                            </div>
+                    </div>
+                </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="saveTeacherProfile()">
+                        <i class="fas fa-save me-1"></i>Save Profile
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Spinner -->
+    <div id="loading" class="loading" style="display: none;">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+
+    <!-- Chart.js for revenue charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Bootstrap 5.3.0 JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Custom JavaScript -->
+    <script src="scrips/app.js"></script>
+</body>
+</html>
+

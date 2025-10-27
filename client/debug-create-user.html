@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Debug Create User</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h1>Debug Create User</h1>
+        <div class="card">
+            <div class="card-body">
+                <form id="debugForm">
+                    <div class="mb-3">
+                        <label class="form-label">First Name:</label>
+                        <input type="text" class="form-control" id="firstName" value="Debug" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Last Name:</label>
+                        <input type="text" class="form-control" id="lastName" value="User" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Email:</label>
+                        <input type="email" class="form-control" id="email" value="debug@example.com" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Password:</label>
+                        <input type="password" class="form-control" id="password" value="debug123" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Role:</label>
+                        <select class="form-control" id="role" required>
+                            <option value="1">Teacher</option>
+                            <option value="2" selected>Student</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Create User</button>
+                </form>
+                <div id="result" class="mt-3"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:5252/api';
+        
+        document.getElementById('debugForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const firstName = document.getElementById('firstName').value;
+            const lastName = document.getElementById('lastName').value;
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const role = parseInt(document.getElementById('role').value);
+            
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = '<div class="alert alert-info">Creating user...</div>';
+            
+            try {
+                console.log('Sending request to:', `${API_BASE_URL}/auth/register`);
+                console.log('Request body:', { firstName, lastName, email, password, role });
+                
+                const response = await fetch(`${API_BASE_URL}/auth/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        firstName,
+                        lastName,
+                        email,
+                        password,
+                        role
+                    })
+                });
+                
+                console.log('Response status:', response.status);
+                console.log('Response headers:', response.headers);
+                
+                if (response.ok) {
+                    const newUser = await response.json();
+                    console.log('Success response:', newUser);
+                    resultDiv.innerHTML = `
+                        <div class="alert alert-success">
+                            <strong>✅ User created successfully!</strong><br>
+                            ID: ${newUser.id}<br>
+                            Name: ${newUser.firstName} ${newUser.lastName}<br>
+                            Email: ${newUser.email}<br>
+                            Role: ${newUser.role}<br>
+                            Created: ${newUser.createdAt}
+                        </div>
+                    `;
+                } else {
+                    const errorText = await response.text();
+                    console.log('Error response:', errorText);
+                    resultDiv.innerHTML = `
+                        <div class="alert alert-danger">
+                            <strong>❌ Failed to create user!</strong><br>
+                            Status: ${response.status}<br>
+                            Error: ${errorText}
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                console.error('Exception:', error);
+                resultDiv.innerHTML = `
+                    <div class="alert alert-danger">
+                        <strong>❌ Exception occurred!</strong><br>
+                        Error: ${error.message}
+                    </div>
+                `;
+            }
+        });
+    </script>
+</body>
+</html>

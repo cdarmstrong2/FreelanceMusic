@@ -1,0 +1,2902 @@
+using Microsoft.Data.Sqlite;
+using api.Models;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace api.Services
+{
+    public class DatabaseService
+    {
+        private readonly string _connectionString;
+        private const decimal PLATFORM_FEE_PERCENTAGE = 0.15m; // 15% platform fee
+
+        public DatabaseService(IConfiguration configuration)
+        {
+            _connectionString = configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string not found");
+            InitializeDatabase();
+        }
+
+        private void InitializeDatabase()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            connection.Open();
+
+            // Create all tables
+            CreateTables(connection);
+            
+            // Insert sample data if tables are empty
+            InsertSampleData(connection);
+        }
+
+        private void CreateTables(SqliteConnection connection)
+        {
+            var commands = new[]
+            {
+                @"
+                CREATE TABLE IF NOT EXISTS Users (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Email TEXT UNIQUE NOT NULL,
+                    PasswordHash TEXT NOT NULL,
+                    FirstName TEXT NOT NULL,
+                    LastName TEXT NOT NULL,
+                    PhoneNumber TEXT,
+                    Role INTEGER NOT NULL,
+                    CreatedAt TEXT NOT NULL,
+                    IsActive INTEGER NOT NULL DEFAULT 1
+                )",
+                @"
+                CREATE TABLE IF NOT EXISTS Teachers (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    UserId INTEGER NOT NULL,
+                    Bio TEXT,
+                    HourlyRate DECIMAL NOT NULL,
+                    Instruments TEXT,
+                    Specialties TEXT,
+                    ExperienceYears INTEGER,
+                    Education TEXT,
+                    ProfileImageUrl TEXT,
+                    OffersVirtualLessons INTEGER NOT NULL DEFAULT 1,
+                    OffersInPersonLessons INTEGER NOT NULL DEFAULT 1,
+                    Location TEXT,
+                    CreatedAt TEXT NOT NULL,
+                    IsApproved INTEGER NOT NULL DEFAULT 0,
+                    FOREIGN KEY (UserId) REFERENCES Users(Id)
+                )",
+                @"
+                CREATE TABLE IF NOT EXISTS Students (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    UserId INTEGER NOT NULL,
+                    PreferredInstruments TEXT,
+                    SkillLevel TEXT,
+                    LearningGoals TEXT,
+                    AcquisitionSource TEXT,
+                    CreatedAt TEXT NOT NULL,
+                    IsActive INTEGER NOT NULL DEFAULT 1,
+                    FOREIGN KEY (UserId) REFERENCES Users(Id)
+                )",
+                @"
+                CREATE TABLE IF NOT EXISTS Lessons (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    TeacherId INTEGER NOT NULL,
+                    Title TEXT NOT NULL,
+                    Description TEXT,
+                    Instrument TEXT NOT NULL,
+                    SkillLevel TEXT NOT NULL,
+                    Price DECIMAL NOT NULL,
+                    DurationMinutes INTEGER NOT NULL,
+                    Type INTEGER NOT NULL,
+                    Location TEXT,
+                    CreatedAt TEXT NOT NULL,
+                    IsActive INTEGER NOT NULL DEFAULT 1,
+                    FOREIGN KEY (TeacherId) REFERENCES Teachers(Id)
+                )",
+                @"
+                CREATE TABLE IF NOT EXISTS Bookings (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    StudentId INTEGER NOT NULL,
+                    TeacherId INTEGER NOT NULL,
+                    LessonId INTEGER NOT NULL,
+                    ScheduledDateTime TEXT NOT NULL,
+                    DurationMinutes INTEGER NOT NULL,
+                    TotalAmount DECIMAL NOT NULL,
+                    PlatformFee DECIMAL NOT NULL,
+                    TeacherAmount DECIMAL NOT NULL,
+                    Status INTEGER NOT NULL,
+                    Notes TEXT,
+                    CreatedAt TEXT NOT NULL,
+                    CancelledAt TEXT,
+                    CancellationReason TEXT,
+                    FOREIGN KEY (StudentId) REFERENCES Students(Id),
+                    FOREIGN KEY (TeacherId) REFERENCES Teachers(Id),
+                    FOREIGN KEY (LessonId) REFERENCES Lessons(Id)
+                )",
+                @"
+                CREATE TABLE IF NOT EXISTS Payments (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    BookingId INTEGER NOT NULL,
+                    Amount DECIMAL NOT NULL,
+                    CardLastFour TEXT NOT NULL,
+                    CardBrand TEXT NOT NULL,
+                    TransactionId TEXT NOT NULL,
+                    Status INTEGER NOT NULL,
+                    ProcessedAt TEXT NOT NULL,
+                    FailureReason TEXT,
+                    FOREIGN KEY (BookingId) REFERENCES Bookings(Id)
+                )",
+                @"
+                CREATE TABLE IF NOT EXISTS RecurringBookingSeries (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    StudentId INTEGER NOT NULL,
+                    TeacherId INTEGER NOT NULL,
+                    LessonId INTEGER NOT NULL,
+                    StartDate TEXT NOT NULL,
+                    EndDate TEXT,
+                    Frequency INTEGER NOT NULL,
+                    DurationMinutes INTEGER NOT NULL,
+                    TotalAmount DECIMAL NOT NULL,
+                    PlatformFee DECIMAL NOT NULL,
+                    TeacherAmount DECIMAL NOT NULL,
+                    Notes TEXT,
+                    CreatedAt TEXT NOT NULL,
+                    IsActive INTEGER NOT NULL DEFAULT 1,
+                    CancelledAt TEXT,
+                    CancellationReason TEXT,
+                    FOREIGN KEY (StudentId) REFERENCES Students(Id),
+                    FOREIGN KEY (TeacherId) REFERENCES Teachers(Id),
+                    FOREIGN KEY (LessonId) REFERENCES Lessons(Id)
+                )",
+                @"
+                CREATE TABLE IF NOT EXISTS RecurringBookingInstances (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    SeriesId INTEGER NOT NULL,
+                    BookingId INTEGER NOT NULL,
+                    ScheduledDateTime TEXT NOT NULL,
+                    IsCancelled INTEGER NOT NULL DEFAULT 0,
+                    CancelledAt TEXT,
+                    CancellationReason TEXT,
+                    FOREIGN KEY (SeriesId) REFERENCES RecurringBookingSeries(Id),
+                    FOREIGN KEY (BookingId) REFERENCES Bookings(Id)
+                )",
+                @"
+                CREATE TABLE IF NOT EXISTS SheetMusic (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    BookingId INTEGER NOT NULL,
+                    FileName TEXT NOT NULL,
+                    OriginalFileName TEXT NOT NULL,
+                    FilePath TEXT NOT NULL,
+                    ContentType TEXT NOT NULL,
+                    FileSize INTEGER NOT NULL,
+                    Title TEXT,
+                    Composer TEXT,
+                    Description TEXT,
+                    UploadedAt TEXT NOT NULL,
+                    UploadedBy INTEGER NOT NULL,
+                    FOREIGN KEY (BookingId) REFERENCES Bookings(Id),
+                    FOREIGN KEY (UploadedBy) REFERENCES Students(Id)
+                )"
+            };
+
+            foreach (var commandText in commands)
+            {
+                var command = connection.CreateCommand();
+                command.CommandText = commandText;
+                command.ExecuteNonQuery();
+            }
+        }
+
+        private void InsertSampleData(SqliteConnection connection)
+        {
+            // Check if we already have data
+            var countCommand = connection.CreateCommand();
+            countCommand.CommandText = "SELECT COUNT(*) FROM Users";
+            var userCount = Convert.ToInt32(countCommand.ExecuteScalar());
+
+            if (userCount == 0)
+            {
+                // Create sample admin user
+                var adminPassword = HashPassword("admin123");
+                var insertAdmin = connection.CreateCommand();
+                insertAdmin.CommandText = @"
+                    INSERT INTO Users (Email, PasswordHash, FirstName, LastName, PhoneNumber, Role, CreatedAt, IsActive)
+                    VALUES ('admin@freelancemusic.com', @password, 'Admin', 'User', '555-0001', 0, datetime('now'), 1)";
+                insertAdmin.Parameters.AddWithValue("@password", adminPassword);
+                insertAdmin.ExecuteNonQuery();
+
+                // Create sample teacher
+                var teacherPassword = HashPassword("teacher123");
+                var insertTeacher = connection.CreateCommand();
+                insertTeacher.CommandText = @"
+                    INSERT INTO Users (Email, PasswordHash, FirstName, LastName, PhoneNumber, Role, CreatedAt, IsActive)
+                    VALUES ('john.smith@email.com', @password, 'John', 'Smith', '555-0002', 1, datetime('now'), 1)";
+                insertTeacher.Parameters.AddWithValue("@password", teacherPassword);
+                insertTeacher.ExecuteNonQuery();
+
+                var teacherUserId = connection.LastInsertRowId;
+
+                var insertTeacherProfile = connection.CreateCommand();
+                insertTeacherProfile.CommandText = @"
+                    INSERT INTO Teachers (UserId, Bio, HourlyRate, Instruments, Specialties, ExperienceYears, Education, OffersVirtualLessons, OffersInPersonLessons, Location, CreatedAt, IsApproved)
+                    VALUES (@userId, 'Experienced piano teacher with 10+ years of teaching experience', 50.00, 'Piano,Guitar', 'Classical,Jazz,Pop', 10, 'Master of Music Education', 1, 1, 'New York, NY', datetime('now'), 1)";
+                insertTeacherProfile.Parameters.AddWithValue("@userId", teacherUserId);
+                insertTeacherProfile.ExecuteNonQuery();
+
+                // Create sample student
+                var studentPassword = HashPassword("student123");
+                var insertStudent = connection.CreateCommand();
+                insertStudent.CommandText = @"
+                    INSERT INTO Users (Email, PasswordHash, FirstName, LastName, PhoneNumber, Role, CreatedAt, IsActive)
+                    VALUES ('jane.doe@email.com', @password, 'Jane', 'Doe', '555-0003', 2, datetime('now'), 1)";
+                insertStudent.Parameters.AddWithValue("@password", studentPassword);
+                insertStudent.ExecuteNonQuery();
+
+                var studentUserId = connection.LastInsertRowId;
+
+                var insertStudentProfile = connection.CreateCommand();
+                insertStudentProfile.CommandText = @"
+                    INSERT INTO Students (UserId, PreferredInstruments, SkillLevel, LearningGoals, AcquisitionSource, CreatedAt, IsActive)
+                    VALUES (@userId, 'Piano,Guitar', 'Beginner', 'Learn to play my favorite songs', 'Social Media', datetime('now'), 1)";
+                insertStudentProfile.Parameters.AddWithValue("@userId", studentUserId);
+                insertStudentProfile.ExecuteNonQuery();
+
+                // Create additional sample students with different acquisition sources
+                var insertAdditionalStudents = connection.CreateCommand();
+                insertAdditionalStudents.CommandText = @"
+                    INSERT INTO Users (Email, PasswordHash, FirstName, LastName, PhoneNumber, Role, CreatedAt, IsActive)
+                    VALUES 
+                        ('student2@email.com', @password2, 'Mike', 'Johnson', '555-0004', 2, datetime('now', '-30 days'), 1),
+                        ('student3@email.com', @password2, 'Sarah', 'Wilson', '555-0005', 2, datetime('now', '-15 days'), 1),
+                        ('student4@email.com', @password2, 'David', 'Brown', '555-0006', 2, datetime('now', '-7 days'), 1),
+                        ('student5@email.com', @password2, 'Lisa', 'Davis', '555-0007', 2, datetime('now', '-3 days'), 1)";
+                insertAdditionalStudents.Parameters.AddWithValue("@password2", HashPassword("student123"));
+                insertAdditionalStudents.ExecuteNonQuery();
+
+                // Get the user IDs for the additional students
+                var getStudentIds = connection.CreateCommand();
+                getStudentIds.CommandText = "SELECT Id FROM Users WHERE Email IN ('student2@email.com', 'student3@email.com', 'student4@email.com', 'student5@email.com') ORDER BY Id";
+                var studentIds = new List<long>();
+                using (var reader = getStudentIds.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        studentIds.Add(reader.GetInt64("Id"));
+                    }
+                }
+
+                // Insert student profiles with different acquisition sources
+                var acquisitionSources = new[] { "Google Search", "Friend Referral", "Facebook Ad", "Music School Partnership" };
+                for (int i = 0; i < studentIds.Count; i++)
+                {
+                    var insertStudent = connection.CreateCommand();
+                    insertStudent.CommandText = @"
+                        INSERT INTO Students (UserId, PreferredInstruments, SkillLevel, LearningGoals, AcquisitionSource, CreatedAt, IsActive)
+                        VALUES (@userId, @instruments, @skillLevel, @goals, @source, @createdAt, 1)";
+                    insertStudent.Parameters.AddWithValue("@userId", studentIds[i]);
+                    insertStudent.Parameters.AddWithValue("@instruments", i % 2 == 0 ? "Piano" : "Guitar");
+                    insertStudent.Parameters.AddWithValue("@skillLevel", i % 3 == 0 ? "Beginner" : "Intermediate");
+                    insertStudent.Parameters.AddWithValue("@goals", "Learn music theory and performance");
+                    insertStudent.Parameters.AddWithValue("@source", acquisitionSources[i]);
+                    insertStudent.Parameters.AddWithValue("@createdAt", DateTime.Now.AddDays(-(30 - i * 5)).ToString("yyyy-MM-dd HH:mm:ss"));
+                    insertStudent.ExecuteNonQuery();
+                }
+
+                // Create sample lessons
+                var insertLessons = connection.CreateCommand();
+                insertLessons.CommandText = @"
+                    INSERT INTO Lessons (TeacherId, Title, Description, Instrument, SkillLevel, Price, DurationMinutes, Type, Location, CreatedAt, IsActive)
+                    VALUES 
+                        (@teacherId, 'Piano Fundamentals', 'Learn basic piano techniques and music theory', 'Piano', 'Beginner', 50.00, 60, 0, 'Virtual', datetime('now'), 1),
+                        (@teacherId, 'Guitar Basics', 'Introduction to guitar playing and chords', 'Guitar', 'Beginner', 45.00, 60, 1, 'New York, NY', datetime('now'), 1),
+                        (@teacherId, 'Advanced Piano', 'Advanced piano techniques and performance', 'Piano', 'Advanced', 75.00, 90, 0, 'Virtual', datetime('now'), 1)";
+                insertLessons.Parameters.AddWithValue("@teacherId", teacherUserId);
+                insertLessons.ExecuteNonQuery();
+
+                // Create sample bookings with historical data for quarterly reports
+                var insertBookings = connection.CreateCommand();
+                insertBookings.CommandText = @"
+                    INSERT INTO Bookings (StudentId, TeacherId, LessonId, ScheduledDateTime, DurationMinutes, TotalAmount, PlatformFee, TeacherAmount, Status, Notes, CreatedAt)
+                    VALUES 
+                        (@studentId, @teacherId, 1, datetime('now', '-90 days'), 60, 50.00, 7.50, 42.50, 3, 'Great lesson!', datetime('now', '-90 days')),
+                        (@studentId, @teacherId, 2, datetime('now', '-85 days'), 60, 45.00, 6.75, 38.25, 3, 'Excellent teacher', datetime('now', '-85 days')),
+                        (@studentId, @teacherId, 1, datetime('now', '-60 days'), 60, 50.00, 7.50, 42.50, 3, 'Very helpful', datetime('now', '-60 days')),
+                        (@studentId, @teacherId, 3, datetime('now', '-45 days'), 90, 75.00, 11.25, 63.75, 3, 'Advanced techniques', datetime('now', '-45 days')),
+                        (@studentId, @teacherId, 2, datetime('now', '-30 days'), 60, 45.00, 6.75, 38.25, 3, 'Learning chords', datetime('now', '-30 days')),
+                        (@studentId, @teacherId, 1, datetime('now', '-15 days'), 60, 50.00, 7.50, 42.50, 3, 'Practice session', datetime('now', '-15 days')),
+                        (@studentId, @teacherId, 3, datetime('now', '-7 days'), 90, 75.00, 11.25, 63.75, 1, 'Scheduled lesson', datetime('now', '-7 days')),
+                        (@studentId, @teacherId, 2, datetime('now', '-3 days'), 60, 45.00, 6.75, 38.25, 1, 'Upcoming lesson', datetime('now', '-3 days'))";
+                insertBookings.Parameters.AddWithValue("@studentId", studentUserId);
+                insertBookings.Parameters.AddWithValue("@teacherId", teacherUserId);
+                insertBookings.ExecuteNonQuery();
+            }
+        }
+
+        private string HashPassword(string password)
+        {
+            using var sha256 = SHA256.Create();
+            var hashedBytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
+            return Convert.ToBase64String(hashedBytes);
+        }
+
+        // User Management
+        public async Task<User?> AuthenticateUserAsync(string email, string password)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = "SELECT * FROM Users WHERE Email = @email AND IsActive = 1";
+            command.Parameters.AddWithValue("@email", email);
+
+            using var reader = await command.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                var storedHash = reader.GetString("PasswordHash");
+                var inputHash = HashPassword(password);
+                
+                if (storedHash == inputHash)
+                {
+                    return new User
+                    {
+                        Id = reader.GetInt32("Id"),
+                        Email = reader.GetString("Email"),
+                        FirstName = reader.GetString("FirstName"),
+                        LastName = reader.GetString("LastName"),
+                        PhoneNumber = reader.GetString("PhoneNumber"),
+                        Role = (UserRole)reader.GetInt32("Role"),
+                        CreatedAt = DateTime.Parse(reader.GetString("CreatedAt")),
+                        IsActive = reader.GetInt32("IsActive") == 1
+                    };
+                }
+            }
+
+            return null;
+        }
+
+        public async Task<User> CreateUserAsync(User user, string password)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO Users (Email, PasswordHash, FirstName, LastName, PhoneNumber, Role, CreatedAt, IsActive)
+                VALUES (@email, @passwordHash, @firstName, @lastName, @phoneNumber, @role, @createdAt, @isActive);
+                SELECT last_insert_rowid();";
+
+            command.Parameters.AddWithValue("@email", user.Email);
+            command.Parameters.AddWithValue("@passwordHash", HashPassword(password));
+            command.Parameters.AddWithValue("@firstName", user.FirstName);
+            command.Parameters.AddWithValue("@lastName", user.LastName);
+            command.Parameters.AddWithValue("@phoneNumber", user.PhoneNumber);
+            command.Parameters.AddWithValue("@role", (int)user.Role);
+            command.Parameters.AddWithValue("@createdAt", user.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@isActive", user.IsActive ? 1 : 0);
+
+            var id = Convert.ToInt32(await command.ExecuteScalarAsync());
+            user.Id = id;
+            return user;
+        }
+
+        // Teacher Management
+        public async Task<Teacher> CreateTeacherProfileAsync(Teacher teacher)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO Teachers (UserId, Bio, HourlyRate, Instruments, Specialties, ExperienceYears, Education, ProfileImageUrl, OffersVirtualLessons, OffersInPersonLessons, Location, CreatedAt, IsApproved)
+                VALUES (@userId, @bio, @hourlyRate, @instruments, @specialties, @experienceYears, @education, @profileImageUrl, @offersVirtual, @offersInPerson, @location, @createdAt, @isApproved);
+                SELECT last_insert_rowid();";
+
+            command.Parameters.AddWithValue("@userId", teacher.UserId);
+            command.Parameters.AddWithValue("@bio", teacher.Bio);
+            command.Parameters.AddWithValue("@hourlyRate", teacher.HourlyRate);
+            command.Parameters.AddWithValue("@instruments", string.Join(",", teacher.Instruments));
+            command.Parameters.AddWithValue("@specialties", string.Join(",", teacher.Specialties));
+            command.Parameters.AddWithValue("@experienceYears", teacher.ExperienceYears);
+            command.Parameters.AddWithValue("@education", teacher.Education);
+            command.Parameters.AddWithValue("@profileImageUrl", teacher.ProfileImageUrl);
+            command.Parameters.AddWithValue("@offersVirtual", teacher.OffersVirtualLessons ? 1 : 0);
+            command.Parameters.AddWithValue("@offersInPerson", teacher.OffersInPersonLessons ? 1 : 0);
+            command.Parameters.AddWithValue("@location", teacher.Location);
+            command.Parameters.AddWithValue("@createdAt", teacher.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@isApproved", teacher.IsApproved ? 1 : 0);
+
+            var id = Convert.ToInt32(await command.ExecuteScalarAsync());
+            teacher.Id = id;
+            return teacher;
+        }
+
+        public async Task<List<Teacher>> GetApprovedTeachersAsync()
+        {
+            var teachers = new List<Teacher>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT t.*, u.FirstName, u.LastName, u.Email, u.PhoneNumber 
+                FROM Teachers t 
+                JOIN Users u ON t.UserId = u.Id 
+                WHERE t.IsApproved = 1 AND u.IsActive = 1
+                ORDER BY t.CreatedAt DESC";
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                teachers.Add(new Teacher
+                {
+                    Id = reader.GetInt32("Id"),
+                    UserId = reader.GetInt32("UserId"),
+                    User = new User
+                    {
+                        Id = reader.GetInt32("UserId"),
+                        FirstName = reader.GetString("FirstName"),
+                        LastName = reader.GetString("LastName"),
+                        Email = reader.GetString("Email"),
+                        PhoneNumber = reader.GetString("PhoneNumber")
+                    },
+                    Bio = reader.GetString("Bio"),
+                    HourlyRate = reader.GetDecimal("HourlyRate"),
+                    Instruments = reader.GetString("Instruments").Split(','),
+                    Specialties = reader.GetString("Specialties").Split(','),
+                    ExperienceYears = reader.GetInt32("ExperienceYears"),
+                    Education = reader.GetString("Education"),
+                    ProfileImageUrl = reader.GetString("ProfileImageUrl"),
+                    OffersVirtualLessons = reader.GetInt32("OffersVirtualLessons") == 1,
+                    OffersInPersonLessons = reader.GetInt32("OffersInPersonLessons") == 1,
+                    Location = reader.GetString("Location"),
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt")),
+                    IsApproved = reader.GetInt32("IsApproved") == 1
+                });
+            }
+
+            return teachers;
+        }
+
+        // Lesson Management
+        public async Task<Lesson> CreateLessonAsync(Lesson lesson)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO Lessons (TeacherId, Title, Description, Instrument, SkillLevel, Price, DurationMinutes, Type, Location, CreatedAt, IsActive)
+                VALUES (@teacherId, @title, @description, @instrument, @skillLevel, @price, @durationMinutes, @type, @location, @createdAt, @isActive);
+                SELECT last_insert_rowid();";
+
+            command.Parameters.AddWithValue("@teacherId", lesson.TeacherId);
+            command.Parameters.AddWithValue("@title", lesson.Title);
+            command.Parameters.AddWithValue("@description", lesson.Description);
+            command.Parameters.AddWithValue("@instrument", lesson.Instrument);
+            command.Parameters.AddWithValue("@skillLevel", lesson.SkillLevel);
+            command.Parameters.AddWithValue("@price", lesson.Price);
+            command.Parameters.AddWithValue("@durationMinutes", lesson.DurationMinutes);
+            command.Parameters.AddWithValue("@type", (int)lesson.Type);
+            command.Parameters.AddWithValue("@location", lesson.Location);
+            command.Parameters.AddWithValue("@createdAt", lesson.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@isActive", lesson.IsActive ? 1 : 0);
+
+            var id = Convert.ToInt32(await command.ExecuteScalarAsync());
+            lesson.Id = id;
+            return lesson;
+        }
+
+        public async Task<List<Lesson>> GetAvailableLessonsAsync(string? instrument = null, string? skillLevel = null, LessonType? type = null)
+        {
+            var lessons = new List<Lesson>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            var whereClause = "WHERE l.IsActive = 1";
+            var parameters = new List<SqliteParameter>();
+
+            if (!string.IsNullOrEmpty(instrument))
+            {
+                whereClause += " AND l.Instrument = @instrument";
+                parameters.Add(new SqliteParameter("@instrument", instrument));
+            }
+
+            if (!string.IsNullOrEmpty(skillLevel))
+            {
+                whereClause += " AND l.SkillLevel = @skillLevel";
+                parameters.Add(new SqliteParameter("@skillLevel", skillLevel));
+            }
+
+            if (type.HasValue)
+            {
+                whereClause += " AND l.Type = @type";
+                parameters.Add(new SqliteParameter("@type", (int)type.Value));
+            }
+
+            command.CommandText = $@"
+                SELECT l.*, t.UserId, u.FirstName, u.LastName, u.Email, u.PhoneNumber, t.Bio, t.HourlyRate, t.Instruments, t.Specialties, t.ExperienceYears, t.Education, t.ProfileImageUrl, t.OffersVirtualLessons, t.OffersInPersonLessons, t.Location as TeacherLocation
+                FROM Lessons l
+                JOIN Teachers t ON l.TeacherId = t.Id
+                JOIN Users u ON t.UserId = u.Id
+                {whereClause}
+                ORDER BY l.CreatedAt DESC";
+
+            foreach (var param in parameters)
+            {
+                command.Parameters.Add(param);
+            }
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                lessons.Add(new Lesson
+                {
+                    Id = reader.GetInt32("Id"),
+                    TeacherId = reader.GetInt32("TeacherId"),
+                    Teacher = new Teacher
+                    {
+                        Id = reader.GetInt32("TeacherId"),
+                        UserId = reader.GetInt32("UserId"),
+                        User = new User
+                        {
+                            Id = reader.GetInt32("UserId"),
+                            FirstName = reader.GetString("FirstName"),
+                            LastName = reader.GetString("LastName"),
+                            Email = reader.GetString("Email"),
+                            PhoneNumber = reader.GetString("PhoneNumber")
+                        },
+                        Bio = reader.GetString("Bio"),
+                        HourlyRate = reader.GetDecimal("HourlyRate"),
+                        Instruments = reader.GetString("Instruments").Split(','),
+                        Specialties = reader.GetString("Specialties").Split(','),
+                        ExperienceYears = reader.GetInt32("ExperienceYears"),
+                        Education = reader.GetString("Education"),
+                        ProfileImageUrl = reader.GetString("ProfileImageUrl"),
+                        OffersVirtualLessons = reader.GetInt32("OffersVirtualLessons") == 1,
+                        OffersInPersonLessons = reader.GetInt32("OffersInPersonLessons") == 1,
+                        Location = reader.GetString("TeacherLocation")
+                    },
+                    Title = reader.GetString("Title"),
+                    Description = reader.GetString("Description"),
+                    Instrument = reader.GetString("Instrument"),
+                    SkillLevel = reader.GetString("SkillLevel"),
+                    Price = reader.GetDecimal("Price"),
+                    DurationMinutes = reader.GetInt32("DurationMinutes"),
+                    Type = (LessonType)reader.GetInt32("Type"),
+                    Location = reader.GetString("Location"),
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt")),
+                    IsActive = reader.GetInt32("IsActive") == 1
+                });
+            }
+
+            return lessons;
+        }
+
+        // Booking Management
+        public async Task<Booking> CreateBookingAsync(Booking booking)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            // Calculate platform fee and teacher amount
+            booking.PlatformFee = booking.TotalAmount * PLATFORM_FEE_PERCENTAGE;
+            booking.TeacherAmount = booking.TotalAmount - booking.PlatformFee;
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO Bookings (StudentId, TeacherId, LessonId, ScheduledDateTime, DurationMinutes, TotalAmount, PlatformFee, TeacherAmount, Status, Notes, CreatedAt)
+                VALUES (@studentId, @teacherId, @lessonId, @scheduledDateTime, @durationMinutes, @totalAmount, @platformFee, @teacherAmount, @status, @notes, @createdAt);
+                SELECT last_insert_rowid();";
+
+            command.Parameters.AddWithValue("@studentId", booking.StudentId);
+            command.Parameters.AddWithValue("@teacherId", booking.TeacherId);
+            command.Parameters.AddWithValue("@lessonId", booking.LessonId);
+            command.Parameters.AddWithValue("@scheduledDateTime", booking.ScheduledDateTime.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@durationMinutes", booking.DurationMinutes);
+            command.Parameters.AddWithValue("@totalAmount", booking.TotalAmount);
+            command.Parameters.AddWithValue("@platformFee", booking.PlatformFee);
+            command.Parameters.AddWithValue("@teacherAmount", booking.TeacherAmount);
+            command.Parameters.AddWithValue("@status", (int)booking.Status);
+            command.Parameters.AddWithValue("@notes", booking.Notes);
+            command.Parameters.AddWithValue("@createdAt", booking.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+
+            var id = Convert.ToInt32(await command.ExecuteScalarAsync());
+            booking.Id = id;
+            return booking;
+        }
+
+        // Payment Processing
+        public async Task<Payment> ProcessPaymentAsync(Payment payment)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO Payments (BookingId, Amount, CardLastFour, CardBrand, TransactionId, Status, ProcessedAt, FailureReason)
+                VALUES (@bookingId, @amount, @cardLastFour, @cardBrand, @transactionId, @status, @processedAt, @failureReason);
+                SELECT last_insert_rowid();";
+
+            command.Parameters.AddWithValue("@bookingId", payment.BookingId);
+            command.Parameters.AddWithValue("@amount", payment.Amount);
+            command.Parameters.AddWithValue("@cardLastFour", payment.CardLastFour);
+            command.Parameters.AddWithValue("@cardBrand", payment.CardBrand);
+            command.Parameters.AddWithValue("@transactionId", payment.TransactionId);
+            command.Parameters.AddWithValue("@status", (int)payment.Status);
+            command.Parameters.AddWithValue("@processedAt", payment.ProcessedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@failureReason", payment.FailureReason);
+
+            var id = Convert.ToInt32(await command.ExecuteScalarAsync());
+            payment.Id = id;
+            return payment;
+        }
+
+        // Reports
+        public async Task<RevenueReport> GetRevenueReportAsync(DateTime startDate, DateTime endDate)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    SUM(TotalAmount) as TotalRevenue,
+                    SUM(PlatformFee) as PlatformFees,
+                    SUM(TeacherAmount) as TeacherPayouts,
+                    COUNT(*) as TotalBookings,
+                    SUM(CASE WHEN Status = 3 THEN 1 ELSE 0 END) as CompletedBookings,
+                    SUM(CASE WHEN Status = 4 THEN 1 ELSE 0 END) as CancelledBookings
+                FROM Bookings 
+                WHERE CreatedAt BETWEEN @startDate AND @endDate";
+
+            command.Parameters.AddWithValue("@startDate", startDate.ToString("yyyy-MM-dd"));
+            command.Parameters.AddWithValue("@endDate", endDate.ToString("yyyy-MM-dd"));
+
+            using var reader = await command.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new RevenueReport
+                {
+                    StartDate = startDate,
+                    EndDate = endDate,
+                    TotalRevenue = reader.IsDBNull("TotalRevenue") ? 0 : reader.GetDecimal("TotalRevenue"),
+                    PlatformFees = reader.IsDBNull("PlatformFees") ? 0 : reader.GetDecimal("PlatformFees"),
+                    TeacherPayouts = reader.IsDBNull("TeacherPayouts") ? 0 : reader.GetDecimal("TeacherPayouts"),
+                    TotalBookings = reader.IsDBNull("TotalBookings") ? 0 : reader.GetInt32("TotalBookings"),
+                    CompletedBookings = reader.IsDBNull("CompletedBookings") ? 0 : reader.GetInt32("CompletedBookings"),
+                    CancelledBookings = reader.IsDBNull("CancelledBookings") ? 0 : reader.GetInt32("CancelledBookings")
+                };
+            }
+
+            return new RevenueReport { StartDate = startDate, EndDate = endDate };
+        }
+
+        public async Task<List<QuarterlyRevenue>> GetQuarterlyRevenueAsync(int numberOfQuarters = 4)
+        {
+            var quarterlyData = new List<QuarterlyRevenue>();
+            var currentDate = DateTime.Now;
+            
+            for (int i = numberOfQuarters - 1; i >= 0; i--)
+            {
+                var quarterStart = GetQuarterStart(currentDate.AddMonths(-i * 3));
+                var quarterEnd = GetQuarterEnd(quarterStart);
+                
+                var revenue = await GetRevenueReportAsync(quarterStart, quarterEnd);
+                
+                quarterlyData.Add(new QuarterlyRevenue
+                {
+                    Quarter = GetQuarterLabel(quarterStart),
+                    Year = quarterStart.Year,
+                    QuarterNumber = GetQuarterNumber(quarterStart),
+                    TotalRevenue = revenue.TotalRevenue,
+                    PlatformFees = revenue.PlatformFees,
+                    TeacherPayouts = revenue.TeacherPayouts,
+                    TotalBookings = revenue.TotalBookings,
+                    StartDate = quarterStart,
+                    EndDate = quarterEnd
+                });
+            }
+            
+            return quarterlyData;
+        }
+
+        private DateTime GetQuarterStart(DateTime date)
+        {
+            var month = date.Month;
+            var year = date.Year;
+            
+            if (month <= 3) return new DateTime(year, 1, 1);
+            if (month <= 6) return new DateTime(year, 4, 1);
+            if (month <= 9) return new DateTime(year, 7, 1);
+            return new DateTime(year, 10, 1);
+        }
+
+        private DateTime GetQuarterEnd(DateTime quarterStart)
+        {
+            return quarterStart.AddMonths(3).AddDays(-1);
+        }
+
+        private string GetQuarterLabel(DateTime quarterStart)
+        {
+            var quarter = GetQuarterNumber(quarterStart);
+            return $"Q{quarter} {quarterStart.Year}";
+        }
+
+        private int GetQuarterNumber(DateTime date)
+        {
+            var month = date.Month;
+            if (month <= 3) return 1;
+            if (month <= 6) return 2;
+            if (month <= 9) return 3;
+            return 4;
+        }
+
+        public async Task<Student> CreateStudentProfileAsync(Student student)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO Students (UserId, PreferredInstruments, SkillLevel, LearningGoals, AcquisitionSource, CreatedAt, IsActive)
+                VALUES (@userId, @preferredInstruments, @skillLevel, @learningGoals, @acquisitionSource, @createdAt, @isActive);
+                SELECT last_insert_rowid();";
+
+            command.Parameters.AddWithValue("@userId", student.UserId);
+            command.Parameters.AddWithValue("@preferredInstruments", string.Join(",", student.PreferredInstruments));
+            command.Parameters.AddWithValue("@skillLevel", student.SkillLevel);
+            command.Parameters.AddWithValue("@learningGoals", student.LearningGoals);
+            command.Parameters.AddWithValue("@acquisitionSource", student.AcquisitionSource);
+            command.Parameters.AddWithValue("@createdAt", student.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@isActive", student.IsActive ? 1 : 0);
+
+            var id = Convert.ToInt32(await command.ExecuteScalarAsync());
+            student.Id = id;
+            return student;
+        }
+
+        public async Task<List<AcquisitionSourceReport>> GetAcquisitionSourceReportAsync()
+        {
+            var reports = new List<AcquisitionSourceReport>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            // Get total student count
+            var totalCommand = connection.CreateCommand();
+            totalCommand.CommandText = "SELECT COUNT(*) FROM Students WHERE IsActive = 1";
+            var totalStudents = Convert.ToInt32(await totalCommand.ExecuteScalarAsync());
+
+            if (totalStudents == 0)
+                return reports;
+
+            // Get acquisition source breakdown
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    AcquisitionSource,
+                    COUNT(*) as Count
+                FROM Students 
+                WHERE IsActive = 1 AND AcquisitionSource IS NOT NULL AND AcquisitionSource != ''
+                GROUP BY AcquisitionSource
+                ORDER BY COUNT(*) DESC";
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var count = reader.GetInt32("Count");
+                var percentage = totalStudents > 0 ? (decimal)count / totalStudents * 100 : 0;
+                
+                reports.Add(new AcquisitionSourceReport
+                {
+                    Source = reader.GetString("AcquisitionSource"),
+                    Count = count,
+                    Percentage = Math.Round(percentage, 2),
+                    TotalStudents = totalStudents
+                });
+            }
+
+            return reports;
+        }
+
+        public async Task<List<InstrumentPopularityReport>> GetInstrumentPopularityReportAsync()
+        {
+            var reports = new List<InstrumentPopularityReport>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            // Get total lesson count for percentage calculations
+            var totalCommand = connection.CreateCommand();
+            totalCommand.CommandText = @"
+                SELECT COUNT(*) 
+                FROM Lessons l
+                JOIN Bookings b ON l.Id = b.LessonId
+                WHERE l.IsActive = 1 AND b.Status IN (1, 3)"; // Pending and Completed
+            var totalLessons = Convert.ToInt32(await totalCommand.ExecuteScalarAsync());
+
+            if (totalLessons == 0)
+                return reports;
+
+            // Get instrument popularity data
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    l.Instrument,
+                    COUNT(DISTINCT l.Id) as LessonCount,
+                    COUNT(b.Id) as TotalBookings,
+                    AVG(l.Price) as AveragePrice,
+                    SUM(CASE WHEN l.Type = 0 THEN 1 ELSE 0 END) as VirtualLessons,
+                    SUM(CASE WHEN l.Type = 1 THEN 1 ELSE 0 END) as InPersonLessons
+                FROM Lessons l
+                JOIN Bookings b ON l.Id = b.LessonId
+                WHERE l.IsActive = 1 AND b.Status IN (1, 3)
+                GROUP BY l.Instrument
+                ORDER BY COUNT(b.Id) DESC, COUNT(DISTINCT l.Id) DESC";
+
+            using var reader = await command.ExecuteReaderAsync();
+            int rank = 1;
+            while (await reader.ReadAsync())
+            {
+                var totalBookings = reader.GetInt32("TotalBookings");
+                var percentage = totalLessons > 0 ? (decimal)totalBookings / totalLessons * 100 : 0;
+                
+                reports.Add(new InstrumentPopularityReport
+                {
+                    Instrument = reader.GetString("Instrument"),
+                    LessonCount = reader.GetInt32("LessonCount"),
+                    TotalBookings = totalBookings,
+                    Percentage = Math.Round(percentage, 2),
+                    Rank = rank++,
+                    AveragePrice = reader.GetDecimal("AveragePrice"),
+                    VirtualLessons = reader.GetInt32("VirtualLessons"),
+                    InPersonLessons = reader.GetInt32("InPersonLessons")
+                });
+            }
+
+            return reports;
+        }
+
+        public async Task<List<LessonBooking>> GetLessonBookingsAsync(string? teacherFilter = null, string? studentFilter = null, string? sortBy = "date")
+        {
+            var bookings = new List<LessonBooking>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var whereClause = "WHERE b.Status IN (1, 3)"; // Pending and Completed
+            var parameters = new List<SqliteParameter>();
+
+            if (!string.IsNullOrEmpty(teacherFilter))
+            {
+                whereClause += " AND (u.FirstName LIKE @teacherFilter OR u.LastName LIKE @teacherFilter)";
+                parameters.Add(new SqliteParameter("@teacherFilter", $"%{teacherFilter}%"));
+            }
+
+            if (!string.IsNullOrEmpty(studentFilter))
+            {
+                whereClause += " AND (us.FirstName LIKE @studentFilter OR us.LastName LIKE @studentFilter)";
+                parameters.Add(new SqliteParameter("@studentFilter", $"%{studentFilter}%"));
+            }
+
+            var orderBy = sortBy switch
+            {
+                "date" => "ORDER BY b.ScheduledDateTime ASC",
+                "date_desc" => "ORDER BY b.ScheduledDateTime DESC",
+                "teacher" => "ORDER BY u.FirstName, u.LastName",
+                "student" => "ORDER BY us.FirstName, us.LastName",
+                "instrument" => "ORDER BY l.Instrument",
+                _ => "ORDER BY b.ScheduledDateTime ASC"
+            };
+
+            var command = connection.CreateCommand();
+            command.CommandText = $@"
+                SELECT 
+                    b.Id as BookingId,
+                    b.ScheduledDateTime,
+                    b.DurationMinutes,
+                    b.TotalAmount,
+                    b.Status,
+                    b.Notes,
+                    b.CreatedAt,
+                    l.Id as LessonId,
+                    l.Title as LessonTitle,
+                    l.Instrument,
+                    l.SkillLevel,
+                    l.Type as LessonType,
+                    l.Location,
+                    u.Id as TeacherId,
+                    u.FirstName as TeacherFirstName,
+                    u.LastName as TeacherLastName,
+                    u.Email as TeacherEmail,
+                    u.PhoneNumber as TeacherPhone,
+                    us.Id as StudentId,
+                    us.FirstName as StudentFirstName,
+                    us.LastName as StudentLastName,
+                    us.Email as StudentEmail,
+                    us.PhoneNumber as StudentPhone
+                FROM Bookings b
+                JOIN Lessons l ON b.LessonId = l.Id
+                JOIN Teachers t ON b.TeacherId = t.Id
+                JOIN Users u ON t.UserId = u.Id
+                JOIN Students s ON b.StudentId = s.Id
+                JOIN Users us ON s.UserId = us.Id
+                {whereClause}
+                {orderBy}";
+
+            foreach (var param in parameters)
+            {
+                command.Parameters.Add(param);
+            }
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                bookings.Add(new LessonBooking
+                {
+                    BookingId = reader.GetInt32("BookingId"),
+                    ScheduledDateTime = DateTime.Parse(reader.GetString("ScheduledDateTime")),
+                    DurationMinutes = reader.GetInt32("DurationMinutes"),
+                    TotalAmount = reader.GetDecimal("TotalAmount"),
+                    Status = (BookingStatus)reader.GetInt32("Status"),
+                    Notes = reader.GetString("Notes"),
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt")),
+                    Lesson = new Lesson
+                    {
+                        Id = reader.GetInt32("LessonId"),
+                        Title = reader.GetString("LessonTitle"),
+                        Instrument = reader.GetString("Instrument"),
+                        SkillLevel = reader.GetString("SkillLevel"),
+                        Type = (LessonType)reader.GetInt32("LessonType"),
+                        Location = reader.GetString("Location")
+                    },
+                    Teacher = new User
+                    {
+                        Id = reader.GetInt32("TeacherId"),
+                        FirstName = reader.GetString("TeacherFirstName"),
+                        LastName = reader.GetString("TeacherLastName"),
+                        Email = reader.GetString("TeacherEmail"),
+                        PhoneNumber = reader.GetString("TeacherPhone")
+                    },
+                    Student = new User
+                    {
+                        Id = reader.GetInt32("StudentId"),
+                        FirstName = reader.GetString("StudentFirstName"),
+                        LastName = reader.GetString("StudentLastName"),
+                        Email = reader.GetString("StudentEmail"),
+                        PhoneNumber = reader.GetString("StudentPhone")
+                    }
+                });
+            }
+
+            return bookings;
+        }
+
+        public async Task<Teacher?> GetTeacherProfileAsync(int userId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT t.*, u.FirstName, u.LastName, u.Email, u.PhoneNumber
+                FROM Teachers t
+                JOIN Users u ON t.UserId = u.Id
+                WHERE t.UserId = @userId";
+
+            command.Parameters.AddWithValue("@userId", userId);
+
+            using var reader = await command.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new Teacher
+                {
+                    Id = reader.GetInt32("Id"),
+                    UserId = reader.GetInt32("UserId"),
+                    Bio = reader.GetString("Bio"),
+                    HourlyRate = reader.GetDecimal("HourlyRate"),
+                    Instruments = reader.GetString("Instruments").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                    Specialties = reader.GetString("Specialties").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                    ExperienceYears = reader.GetInt32("ExperienceYears"),
+                    Education = reader.GetString("Education"),
+                    ProfileImageUrl = reader.GetString("ProfileImageUrl"),
+                    OffersVirtualLessons = reader.GetInt32("OffersVirtualLessons") == 1,
+                    OffersInPersonLessons = reader.GetInt32("OffersInPersonLessons") == 1,
+                    Location = reader.GetString("Location"),
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt")),
+                    IsApproved = reader.GetInt32("IsApproved") == 1
+                };
+            }
+
+            return null;
+        }
+
+        public async Task<Teacher> UpdateTeacherProfileAsync(Teacher teacher)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                UPDATE Teachers 
+                SET Bio = @bio, HourlyRate = @hourlyRate, Instruments = @instruments, Specialties = @specialties, 
+                    ExperienceYears = @experienceYears, Education = @education, ProfileImageUrl = @profileImageUrl, 
+                    OffersVirtualLessons = @offersVirtualLessons, OffersInPersonLessons = @offersInPersonLessons, 
+                    Location = @location
+                WHERE Id = @id";
+
+            command.Parameters.AddWithValue("@id", teacher.Id);
+            command.Parameters.AddWithValue("@bio", teacher.Bio);
+            command.Parameters.AddWithValue("@hourlyRate", teacher.HourlyRate);
+            command.Parameters.AddWithValue("@instruments", string.Join(",", teacher.Instruments));
+            command.Parameters.AddWithValue("@specialties", string.Join(",", teacher.Specialties));
+            command.Parameters.AddWithValue("@experienceYears", teacher.ExperienceYears);
+            command.Parameters.AddWithValue("@education", teacher.Education);
+            command.Parameters.AddWithValue("@profileImageUrl", teacher.ProfileImageUrl);
+            command.Parameters.AddWithValue("@offersVirtualLessons", teacher.OffersVirtualLessons ? 1 : 0);
+            command.Parameters.AddWithValue("@offersInPersonLessons", teacher.OffersInPersonLessons ? 1 : 0);
+            command.Parameters.AddWithValue("@location", teacher.Location);
+
+            await command.ExecuteNonQueryAsync();
+            return teacher;
+        }
+
+
+        public async Task<List<Lesson>> GetTeacherLessonsAsync(int teacherId)
+        {
+            var lessons = new List<Lesson>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT l.*, t.UserId, u.FirstName, u.LastName, u.Email
+                FROM Lessons l
+                JOIN Teachers t ON l.TeacherId = t.Id
+                JOIN Users u ON t.UserId = u.Id
+                WHERE l.TeacherId = @teacherId
+                ORDER BY l.CreatedAt DESC";
+
+            command.Parameters.AddWithValue("@teacherId", teacherId);
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                lessons.Add(new Lesson
+                {
+                    Id = reader.GetInt32("Id"),
+                    TeacherId = reader.GetInt32("TeacherId"),
+                    Title = reader.GetString("Title"),
+                    Description = reader.GetString("Description"),
+                    Instrument = reader.GetString("Instrument"),
+                    SkillLevel = reader.GetString("SkillLevel"),
+                    Type = (LessonType)reader.GetInt32("Type"),
+                    DurationMinutes = reader.GetInt32("DurationMinutes"),
+                    Price = reader.GetDecimal("Price"),
+                    Location = reader.GetString("Location"),
+                    MaxStudents = reader.GetInt32("MaxStudents"),
+                    IsActive = reader.GetInt32("IsActive") == 1,
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt"))
+                });
+            }
+
+            return lessons;
+        }
+
+        public async Task<Lesson?> GetLessonAsync(int lessonId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT l.*, t.UserId, u.FirstName, u.LastName, u.Email
+                FROM Lessons l
+                JOIN Teachers t ON l.TeacherId = t.Id
+                JOIN Users u ON t.UserId = u.Id
+                WHERE l.Id = @lessonId";
+
+            command.Parameters.AddWithValue("@lessonId", lessonId);
+
+            using var reader = await command.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new Lesson
+                {
+                    Id = reader.GetInt32("Id"),
+                    TeacherId = reader.GetInt32("TeacherId"),
+                    Title = reader.GetString("Title"),
+                    Description = reader.GetString("Description"),
+                    Instrument = reader.GetString("Instrument"),
+                    SkillLevel = reader.GetString("SkillLevel"),
+                    Type = (LessonType)reader.GetInt32("Type"),
+                    DurationMinutes = reader.GetInt32("DurationMinutes"),
+                    Price = reader.GetDecimal("Price"),
+                    Location = reader.GetString("Location"),
+                    MaxStudents = reader.GetInt32("MaxStudents"),
+                    IsActive = reader.GetInt32("IsActive") == 1,
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt"))
+                };
+            }
+
+            return null;
+        }
+
+        public async Task<Lesson> UpdateLessonAsync(Lesson lesson)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                UPDATE Lessons 
+                SET Title = @title, Description = @description, Instrument = @instrument, 
+                    SkillLevel = @skillLevel, Type = @type, DurationMinutes = @durationMinutes, 
+                    Price = @price, Location = @location, MaxStudents = @maxStudents, IsActive = @isActive
+                WHERE Id = @id";
+
+            command.Parameters.AddWithValue("@id", lesson.Id);
+            command.Parameters.AddWithValue("@title", lesson.Title);
+            command.Parameters.AddWithValue("@description", lesson.Description);
+            command.Parameters.AddWithValue("@instrument", lesson.Instrument);
+            command.Parameters.AddWithValue("@skillLevel", lesson.SkillLevel);
+            command.Parameters.AddWithValue("@type", (int)lesson.Type);
+            command.Parameters.AddWithValue("@durationMinutes", lesson.DurationMinutes);
+            command.Parameters.AddWithValue("@price", lesson.Price);
+            command.Parameters.AddWithValue("@location", lesson.Location);
+            command.Parameters.AddWithValue("@maxStudents", lesson.MaxStudents);
+            command.Parameters.AddWithValue("@isActive", lesson.IsActive ? 1 : 0);
+
+            await command.ExecuteNonQueryAsync();
+            return lesson;
+        }
+
+        public async Task<TeacherEarnings> GetTeacherEarningsAsync(int teacherId, DateTime? startDate = null, DateTime? endDate = null)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var whereClause = "WHERE b.TeacherId = @teacherId AND b.Status = 3"; // Completed bookings
+            var parameters = new List<SqliteParameter>
+            {
+                new SqliteParameter("@teacherId", teacherId)
+            };
+
+            if (startDate.HasValue)
+            {
+                whereClause += " AND b.ScheduledDateTime >= @startDate";
+                parameters.Add(new SqliteParameter("@startDate", startDate.Value.ToString("yyyy-MM-dd HH:mm:ss")));
+            }
+
+            if (endDate.HasValue)
+            {
+                whereClause += " AND b.ScheduledDateTime <= @endDate";
+                parameters.Add(new SqliteParameter("@endDate", endDate.Value.ToString("yyyy-MM-dd HH:mm:ss")));
+            }
+
+            var command = connection.CreateCommand();
+            command.CommandText = $@"
+                SELECT 
+                    COUNT(*) as TotalLessons,
+                    SUM(b.TotalAmount) as TotalRevenue,
+                    SUM(b.TotalAmount * (1 - {PLATFORM_FEE_PERCENTAGE})) as TeacherEarnings,
+                    SUM(b.TotalAmount * {PLATFORM_FEE_PERCENTAGE}) as PlatformFees
+                FROM Bookings b
+                {whereClause}";
+
+            foreach (var param in parameters)
+            {
+                command.Parameters.Add(param);
+            }
+
+            using var reader = await command.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new TeacherEarnings
+                {
+                    TeacherId = teacherId,
+                    TotalLessons = reader.GetInt32("TotalLessons"),
+                    TotalRevenue = reader.GetDecimal("TotalRevenue"),
+                    TeacherEarnings = reader.GetDecimal("TeacherEarnings"),
+                    PlatformFees = reader.GetDecimal("PlatformFees"),
+                    StartDate = startDate,
+                    EndDate = endDate
+                };
+            }
+
+            return new TeacherEarnings
+            {
+                TeacherId = teacherId,
+                TotalLessons = 0,
+                TotalRevenue = 0,
+                TeacherEarnings = 0,
+                PlatformFees = 0,
+                StartDate = startDate,
+                EndDate = endDate
+            };
+        }
+
+        public async Task<TeacherAvailability> CreateAvailabilityAsync(TeacherAvailability availability)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            // Check for overlapping availability
+            var overlapCheck = connection.CreateCommand();
+            overlapCheck.CommandText = @"
+                SELECT COUNT(*) FROM TeacherAvailability 
+                WHERE TeacherId = @teacherId 
+                AND (
+                    (StartTime <= @startTime AND EndTime > @startTime) OR
+                    (StartTime < @endTime AND EndTime >= @endTime) OR
+                    (StartTime >= @startTime AND EndTime <= @endTime)
+                )";
+
+            overlapCheck.Parameters.AddWithValue("@teacherId", availability.TeacherId);
+            overlapCheck.Parameters.AddWithValue("@startTime", availability.StartTime.ToString("yyyy-MM-dd HH:mm:ss"));
+            overlapCheck.Parameters.AddWithValue("@endTime", availability.EndTime.ToString("yyyy-MM-dd HH:mm:ss"));
+
+            var overlapCount = Convert.ToInt32(await overlapCheck.ExecuteScalarAsync());
+            if (overlapCount > 0)
+            {
+                throw new InvalidOperationException("Availability slot overlaps with existing availability");
+            }
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO TeacherAvailability (TeacherId, StartTime, EndTime, IsAvailable, CreatedAt)
+                VALUES (@teacherId, @startTime, @endTime, @isAvailable, @createdAt);
+                SELECT last_insert_rowid();";
+
+            command.Parameters.AddWithValue("@teacherId", availability.TeacherId);
+            command.Parameters.AddWithValue("@startTime", availability.StartTime.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@endTime", availability.EndTime.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@isAvailable", availability.IsAvailable ? 1 : 0);
+            command.Parameters.AddWithValue("@createdAt", availability.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+
+            var id = Convert.ToInt32(await command.ExecuteScalarAsync());
+            availability.Id = id;
+            return availability;
+        }
+
+        public async Task<List<TeacherAvailability>> GetTeacherAvailabilityAsync(int teacherId, DateTime? startDate = null, DateTime? endDate = null)
+        {
+            var availability = new List<TeacherAvailability>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var whereClause = "WHERE TeacherId = @teacherId";
+            var parameters = new List<SqliteParameter>
+            {
+                new SqliteParameter("@teacherId", teacherId)
+            };
+
+            if (startDate.HasValue)
+            {
+                whereClause += " AND StartTime >= @startDate";
+                parameters.Add(new SqliteParameter("@startDate", startDate.Value.ToString("yyyy-MM-dd HH:mm:ss")));
+            }
+
+            if (endDate.HasValue)
+            {
+                whereClause += " AND EndTime <= @endDate";
+                parameters.Add(new SqliteParameter("@endDate", endDate.Value.ToString("yyyy-MM-dd HH:mm:ss")));
+            }
+
+            var command = connection.CreateCommand();
+            command.CommandText = $@"
+                SELECT * FROM TeacherAvailability 
+                {whereClause}
+                ORDER BY StartTime ASC";
+
+            foreach (var param in parameters)
+            {
+                command.Parameters.Add(param);
+            }
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                availability.Add(new TeacherAvailability
+                {
+                    Id = reader.GetInt32("Id"),
+                    TeacherId = reader.GetInt32("TeacherId"),
+                    StartTime = DateTime.Parse(reader.GetString("StartTime")),
+                    EndTime = DateTime.Parse(reader.GetString("EndTime")),
+                    IsAvailable = reader.GetInt32("IsAvailable") == 1,
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt"))
+                });
+            }
+
+            return availability;
+        }
+
+        public async Task<List<TeacherAvailability>> GetAvailableSlotsAsync(int teacherId, DateTime startDate, DateTime endDate)
+        {
+            var availability = new List<TeacherAvailability>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT ta.*, t.UserId, u.FirstName, u.LastName
+                FROM TeacherAvailability ta
+                JOIN Teachers t ON ta.TeacherId = t.Id
+                JOIN Users u ON t.UserId = u.Id
+                WHERE ta.TeacherId = @teacherId 
+                AND ta.IsAvailable = 1
+                AND ta.StartTime >= @startDate 
+                AND ta.EndTime <= @endDate
+                AND ta.Id NOT IN (
+                    SELECT DISTINCT b.AvailabilityId 
+                    FROM Bookings b 
+                    WHERE b.AvailabilityId IS NOT NULL 
+                    AND b.Status IN (1, 2) -- Pending or Confirmed
+                )
+                ORDER BY ta.StartTime ASC";
+
+            command.Parameters.AddWithValue("@teacherId", teacherId);
+            command.Parameters.AddWithValue("@startDate", startDate.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@endDate", endDate.ToString("yyyy-MM-dd HH:mm:ss"));
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                availability.Add(new TeacherAvailability
+                {
+                    Id = reader.GetInt32("Id"),
+                    TeacherId = reader.GetInt32("TeacherId"),
+                    StartTime = DateTime.Parse(reader.GetString("StartTime")),
+                    EndTime = DateTime.Parse(reader.GetString("EndTime")),
+                    IsAvailable = reader.GetInt32("IsAvailable") == 1,
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt"))
+                });
+            }
+
+            return availability;
+        }
+
+        public async Task<bool> DeleteAvailabilityAsync(int availabilityId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM TeacherAvailability WHERE Id = @id";
+            command.Parameters.AddWithValue("@id", availabilityId);
+
+            var rowsAffected = await command.ExecuteNonQueryAsync();
+            return rowsAffected > 0;
+        }
+
+        public async Task<bool> CheckAvailabilityConflictAsync(int teacherId, DateTime startTime, DateTime endTime, int? excludeId = null)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT COUNT(*) FROM TeacherAvailability 
+                WHERE TeacherId = @teacherId 
+                AND Id != @excludeId
+                AND (
+                    (StartTime <= @startTime AND EndTime > @startTime) OR
+                    (StartTime < @endTime AND EndTime >= @endTime) OR
+                    (StartTime >= @startTime AND EndTime <= @endTime)
+                )";
+
+            command.Parameters.AddWithValue("@teacherId", teacherId);
+            command.Parameters.AddWithValue("@startTime", startTime.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@endTime", endTime.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@excludeId", excludeId ?? -1);
+
+            var conflictCount = Convert.ToInt32(await command.ExecuteScalarAsync());
+            return conflictCount > 0;
+        }
+
+        public async Task<List<TeacherBookedLesson>> GetTeacherBookedLessonsAsync(int teacherId, DateTime? startDate = null, DateTime? endDate = null)
+        {
+            var bookedLessons = new List<TeacherBookedLesson>();
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var whereClause = "WHERE b.TeacherId = @teacherId AND b.Status IN (1, 2, 3)"; // Pending, Confirmed, Completed
+            var parameters = new List<SqliteParameter>
+            {
+                new SqliteParameter("@teacherId", teacherId)
+            };
+
+            if (startDate.HasValue)
+            {
+                whereClause += " AND b.ScheduledDateTime >= @startDate";
+                parameters.Add(new SqliteParameter("@startDate", startDate.Value.ToString("yyyy-MM-dd HH:mm:ss")));
+            }
+
+            if (endDate.HasValue)
+            {
+                whereClause += " AND b.ScheduledDateTime <= @endDate";
+                parameters.Add(new SqliteParameter("@endDate", endDate.Value.ToString("yyyy-MM-dd HH:mm:ss")));
+            }
+
+            var command = connection.CreateCommand();
+            command.CommandText = $@"
+                SELECT 
+                    b.Id as BookingId,
+                    b.ScheduledDateTime,
+                    b.DurationMinutes,
+                    b.TotalAmount,
+                    b.Status as BookingStatus,
+                    b.Notes,
+                    b.CreatedAt as BookingCreatedAt,
+                    l.Id as LessonId,
+                    l.Title as LessonTitle,
+                    l.Description as LessonDescription,
+                    l.Instrument,
+                    l.SkillLevel,
+                    l.Type as LessonType,
+                    l.Location,
+                    l.Price as LessonPrice,
+                    u.Id as StudentId,
+                    u.FirstName as StudentFirstName,
+                    u.LastName as StudentLastName,
+                    u.Email as StudentEmail,
+                    u.PhoneNumber as StudentPhone,
+                    ta.StartTime as AvailabilityStartTime,
+                    ta.EndTime as AvailabilityEndTime
+                FROM Bookings b
+                JOIN Lessons l ON b.LessonId = l.Id
+                JOIN Students s ON b.StudentId = s.Id
+                JOIN Users u ON s.UserId = u.Id
+                LEFT JOIN TeacherAvailability ta ON b.AvailabilityId = ta.Id
+                {whereClause}
+                ORDER BY b.ScheduledDateTime ASC";
+
+            foreach (var param in parameters)
+            {
+                command.Parameters.Add(param);
+            }
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                bookedLessons.Add(new TeacherBookedLesson
+                {
+                    BookingId = reader.GetInt32("BookingId"),
+                    ScheduledDateTime = DateTime.Parse(reader.GetString("ScheduledDateTime")),
+                    DurationMinutes = reader.GetInt32("DurationMinutes"),
+                    TotalAmount = reader.GetDecimal("TotalAmount"),
+                    BookingStatus = (BookingStatus)reader.GetInt32("BookingStatus"),
+                    Notes = reader.GetString("Notes"),
+                    BookingCreatedAt = DateTime.Parse(reader.GetString("BookingCreatedAt")),
+                    Lesson = new Lesson
+                    {
+                        Id = reader.GetInt32("LessonId"),
+                        Title = reader.GetString("LessonTitle"),
+                        Description = reader.GetString("LessonDescription"),
+                        Instrument = reader.GetString("Instrument"),
+                        SkillLevel = reader.GetString("SkillLevel"),
+                        Type = (LessonType)reader.GetInt32("LessonType"),
+                        Location = reader.GetString("Location"),
+                        Price = reader.GetDecimal("LessonPrice")
+                    },
+                    Student = new User
+                    {
+                        Id = reader.GetInt32("StudentId"),
+                        FirstName = reader.GetString("StudentFirstName"),
+                        LastName = reader.GetString("StudentLastName"),
+                        Email = reader.GetString("StudentEmail"),
+                        PhoneNumber = reader.GetString("StudentPhone")
+                    },
+                    AvailabilityStartTime = reader.IsDBNull("AvailabilityStartTime") ? null : DateTime.Parse(reader.GetString("AvailabilityStartTime")),
+                    AvailabilityEndTime = reader.IsDBNull("AvailabilityEndTime") ? null : DateTime.Parse(reader.GetString("AvailabilityEndTime"))
+                });
+            }
+
+            return bookedLessons;
+        }
+
+        public async Task<bool> UpdateBookingStatusAsync(int bookingId, BookingStatus status, string? notes = null)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                UPDATE Bookings 
+                SET Status = @status, Notes = @notes
+                WHERE Id = @bookingId";
+
+            command.Parameters.AddWithValue("@bookingId", bookingId);
+            command.Parameters.AddWithValue("@status", (int)status);
+            command.Parameters.AddWithValue("@notes", notes ?? string.Empty);
+
+            var rowsAffected = await command.ExecuteNonQueryAsync();
+            return rowsAffected > 0;
+        }
+
+        public async Task<Student?> GetStudentProfileAsync(int userId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT s.*, u.FirstName, u.LastName, u.Email, u.PhoneNumber
+                FROM Students s
+                JOIN Users u ON s.UserId = u.Id
+                WHERE s.UserId = @userId";
+
+            command.Parameters.AddWithValue("@userId", userId);
+
+            using var reader = await command.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new Student
+                {
+                    Id = reader.GetInt32("Id"),
+                    UserId = reader.GetInt32("UserId"),
+                    PreferredInstruments = reader.GetString("PreferredInstruments").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                    SkillLevel = reader.GetString("SkillLevel"),
+                    LearningGoals = reader.GetString("LearningGoals"),
+                    AcquisitionSource = reader.GetString("AcquisitionSource"),
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt")),
+                    IsActive = reader.GetInt32("IsActive") == 1
+                };
+            }
+
+            return null;
+        }
+
+        public async Task<Student> UpdateStudentProfileAsync(Student student)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                UPDATE Students 
+                SET PreferredInstruments = @preferredInstruments, SkillLevel = @skillLevel, 
+                    LearningGoals = @learningGoals, AcquisitionSource = @acquisitionSource, IsActive = @isActive
+                WHERE Id = @id";
+
+            command.Parameters.AddWithValue("@id", student.Id);
+            command.Parameters.AddWithValue("@preferredInstruments", string.Join(",", student.PreferredInstruments));
+            command.Parameters.AddWithValue("@skillLevel", student.SkillLevel);
+            command.Parameters.AddWithValue("@learningGoals", student.LearningGoals);
+            command.Parameters.AddWithValue("@acquisitionSource", student.AcquisitionSource);
+            command.Parameters.AddWithValue("@isActive", student.IsActive ? 1 : 0);
+
+            await command.ExecuteNonQueryAsync();
+            return student;
+        }
+
+        public async Task<List<TeacherAvailability>> GetAvailableSlotsForStudentAsync(int teacherId, DateTime startDate, DateTime endDate)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT ta.*, u.FirstName, u.LastName, t.Bio, t.HourlyRate
+                FROM TeacherAvailability ta
+                JOIN Teachers t ON ta.TeacherId = t.Id
+                JOIN Users u ON t.UserId = u.Id
+                WHERE ta.TeacherId = @teacherId 
+                AND ta.IsAvailable = 1
+                AND ta.StartTime >= @startDate 
+                AND ta.EndTime <= @endDate
+                AND ta.Id NOT IN (
+                    SELECT b.AvailabilityId 
+                    FROM Bookings b 
+                    WHERE b.AvailabilityId = ta.Id 
+                    AND b.Status IN (0, 1, 2)
+                )
+                ORDER BY ta.StartTime ASC";
+
+            command.Parameters.AddWithValue("@teacherId", teacherId);
+            command.Parameters.AddWithValue("@startDate", startDate.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@endDate", endDate.ToString("yyyy-MM-dd HH:mm:ss"));
+
+            var availableSlots = new List<TeacherAvailability>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                availableSlots.Add(new TeacherAvailability
+                {
+                    Id = reader.GetInt32("Id"),
+                    TeacherId = reader.GetInt32("TeacherId"),
+                    StartTime = DateTime.Parse(reader.GetString("StartTime")),
+                    EndTime = DateTime.Parse(reader.GetString("EndTime")),
+                    IsAvailable = reader.GetInt32("IsAvailable") == 1,
+                    CreatedAt = DateTime.Parse(reader.GetString("CreatedAt"))
+                });
+            }
+
+        return availableSlots;
+    }
+
+    public async Task<(int SeriesId, int LessonsCreated)> CreateRecurringBookingSeriesAsync(
+        int studentId, 
+        int teacherId, 
+        int availabilityId, 
+        int lessonId, 
+        string notes, 
+        int frequency, 
+        DateTime? endDate)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        using var transaction = connection.BeginTransaction();
+
+        try
+        {
+            // Get the availability details
+            var availabilityCommand = connection.CreateCommand();
+            availabilityCommand.CommandText = @"
+                SELECT StartTime, EndTime, DurationMinutes 
+                FROM TeacherAvailability 
+                WHERE Id = @availabilityId";
+            availabilityCommand.Parameters.AddWithValue("@availabilityId", availabilityId);
+            
+            using var availabilityReader = await availabilityCommand.ExecuteReaderAsync();
+            if (!await availabilityReader.ReadAsync())
+            {
+                throw new InvalidOperationException("Availability slot not found");
+            }
+            
+            var startTime = availabilityReader.GetDateTime("StartTime");
+            var endTime = availabilityReader.GetDateTime("EndTime");
+            var durationMinutes = availabilityReader.GetInt32("DurationMinutes");
+            await availabilityReader.CloseAsync();
+
+            // Get lesson details for pricing
+            var lessonCommand = connection.CreateCommand();
+            lessonCommand.CommandText = @"
+                SELECT Price FROM Lessons WHERE Id = @lessonId";
+            lessonCommand.Parameters.AddWithValue("@lessonId", lessonId);
+            
+            using var lessonReader = await lessonCommand.ExecuteReaderAsync();
+            if (!await lessonReader.ReadAsync())
+            {
+                throw new InvalidOperationException("Lesson not found");
+            }
+            
+            var lessonPrice = lessonReader.GetDecimal("Price");
+            await lessonReader.CloseAsync();
+
+            // Calculate amounts
+            var totalAmount = lessonPrice;
+            var platformFee = totalAmount * 0.1m; // 10% platform fee
+            var teacherAmount = totalAmount - platformFee;
+
+            // Create recurring booking series
+            var seriesCommand = connection.CreateCommand();
+            seriesCommand.CommandText = @"
+                INSERT INTO RecurringBookingSeries 
+                (StudentId, TeacherId, LessonId, StartDate, EndDate, Frequency, DurationMinutes, 
+                 TotalAmount, PlatformFee, TeacherAmount, Notes, CreatedAt, IsActive)
+                VALUES (@studentId, @teacherId, @lessonId, @startDate, @endDate, @frequency, 
+                        @durationMinutes, @totalAmount, @platformFee, @teacherAmount, @notes, @createdAt, 1);
+                SELECT last_insert_rowid();";
+            
+            seriesCommand.Parameters.AddWithValue("@studentId", studentId);
+            seriesCommand.Parameters.AddWithValue("@teacherId", teacherId);
+            seriesCommand.Parameters.AddWithValue("@lessonId", lessonId);
+            seriesCommand.Parameters.AddWithValue("@startDate", startTime.ToString("yyyy-MM-dd HH:mm:ss"));
+            seriesCommand.Parameters.AddWithValue("@endDate", endDate?.ToString("yyyy-MM-dd HH:mm:ss"));
+            seriesCommand.Parameters.AddWithValue("@frequency", frequency);
+            seriesCommand.Parameters.AddWithValue("@durationMinutes", durationMinutes);
+            seriesCommand.Parameters.AddWithValue("@totalAmount", totalAmount);
+            seriesCommand.Parameters.AddWithValue("@platformFee", platformFee);
+            seriesCommand.Parameters.AddWithValue("@teacherAmount", teacherAmount);
+            seriesCommand.Parameters.AddWithValue("@notes", notes);
+            seriesCommand.Parameters.AddWithValue("@createdAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+
+            var seriesId = Convert.ToInt32(await seriesCommand.ExecuteScalarAsync());
+
+            // Generate recurring lesson instances
+            var lessonsCreated = 0;
+            var currentDate = new DateOnly(startTime.Date);
+            var endDateOnly = endDate?.Date ?? DateOnly.FromDateTime(DateTime.Now.AddMonths(6)); // Default 6 months
+
+            while (currentDate <= endDateOnly && lessonsCreated < 50) // Max 50 lessons
+            {
+                var lessonDateTime = currentDate.ToDateTime(TimeOnly.FromDateTime(startTime));
+                
+                // Create individual booking for this lesson
+                var bookingCommand = connection.CreateCommand();
+                bookingCommand.CommandText = @"
+                    INSERT INTO Bookings 
+                    (StudentId, TeacherId, LessonId, ScheduledDateTime, DurationMinutes, 
+                     TotalAmount, PlatformFee, TeacherAmount, Status, Notes, CreatedAt)
+                    VALUES (@studentId, @teacherId, @lessonId, @scheduledDateTime, @durationMinutes,
+                            @totalAmount, @platformFee, @teacherAmount, 0, @notes, @createdAt);
+                    SELECT last_insert_rowid();";
+                
+                bookingCommand.Parameters.AddWithValue("@studentId", studentId);
+                bookingCommand.Parameters.AddWithValue("@teacherId", teacherId);
+                bookingCommand.Parameters.AddWithValue("@lessonId", lessonId);
+                bookingCommand.Parameters.AddWithValue("@scheduledDateTime", lessonDateTime.ToString("yyyy-MM-dd HH:mm:ss"));
+                bookingCommand.Parameters.AddWithValue("@durationMinutes", durationMinutes);
+                bookingCommand.Parameters.AddWithValue("@totalAmount", totalAmount);
+                bookingCommand.Parameters.AddWithValue("@platformFee", platformFee);
+                bookingCommand.Parameters.AddWithValue("@teacherAmount", teacherAmount);
+                bookingCommand.Parameters.AddWithValue("@notes", notes);
+                bookingCommand.Parameters.AddWithValue("@createdAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+
+                var bookingId = Convert.ToInt32(await bookingCommand.ExecuteScalarAsync());
+
+                // Create recurring booking instance
+                var instanceCommand = connection.CreateCommand();
+                instanceCommand.CommandText = @"
+                    INSERT INTO RecurringBookingInstances 
+                    (SeriesId, BookingId, ScheduledDateTime, IsCancelled)
+                    VALUES (@seriesId, @bookingId, @scheduledDateTime, 0)";
+                
+                instanceCommand.Parameters.AddWithValue("@seriesId", seriesId);
+                instanceCommand.Parameters.AddWithValue("@bookingId", bookingId);
+                instanceCommand.Parameters.AddWithValue("@scheduledDateTime", lessonDateTime.ToString("yyyy-MM-dd HH:mm:ss"));
+                await instanceCommand.ExecuteNonQueryAsync();
+
+                lessonsCreated++;
+
+                // Calculate next lesson date
+                switch (frequency)
+                {
+                    case 0: // Weekly
+                        currentDate = currentDate.AddDays(7);
+                        break;
+                    case 1: // Bi-weekly
+                        currentDate = currentDate.AddDays(14);
+                        break;
+                    case 2: // Monthly
+                        currentDate = currentDate.AddMonths(1);
+                        break;
+                }
+            }
+
+            // Mark the original availability as booked
+            var updateAvailabilityCommand = connection.CreateCommand();
+            updateAvailabilityCommand.CommandText = @"
+                UPDATE TeacherAvailability 
+                SET IsAvailable = 0 
+                WHERE Id = @availabilityId";
+            updateAvailabilityCommand.Parameters.AddWithValue("@availabilityId", availabilityId);
+            await updateAvailabilityCommand.ExecuteNonQueryAsync();
+
+            transaction.Commit();
+            return (seriesId, lessonsCreated);
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
+    public async Task<List<RecurringBookingSeries>> GetRecurringBookingSeriesAsync(int studentId)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            SELECT rbs.*, u.FirstName, u.LastName, u.Email
+            FROM RecurringBookingSeries rbs
+            JOIN Teachers t ON rbs.TeacherId = t.Id
+            JOIN Users u ON t.UserId = u.Id
+            WHERE rbs.StudentId = @studentId
+            ORDER BY rbs.CreatedAt DESC";
+
+        command.Parameters.AddWithValue("@studentId", studentId);
+
+        var series = new List<RecurringBookingSeries>();
+        using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            series.Add(new RecurringBookingSeries
+            {
+                Id = reader.GetInt32("Id"),
+                StudentId = reader.GetInt32("StudentId"),
+                TeacherId = reader.GetInt32("TeacherId"),
+                LessonId = reader.GetInt32("LessonId"),
+                StartDate = reader.GetDateTime("StartDate"),
+                EndDate = reader.IsDBNull("EndDate") ? null : reader.GetDateTime("EndDate"),
+                Frequency = (RecurringFrequency)reader.GetInt32("Frequency"),
+                DurationMinutes = reader.GetInt32("DurationMinutes"),
+                TotalAmount = reader.GetDecimal("TotalAmount"),
+                PlatformFee = reader.GetDecimal("PlatformFee"),
+                TeacherAmount = reader.GetDecimal("TeacherAmount"),
+                Notes = reader.GetString("Notes"),
+                CreatedAt = reader.GetDateTime("CreatedAt"),
+                IsActive = reader.GetInt32("IsActive") == 1,
+                CancelledAt = reader.IsDBNull("CancelledAt") ? null : reader.GetDateTime("CancelledAt"),
+                CancellationReason = reader.GetString("CancellationReason"),
+                Teacher = new Teacher
+                {
+                    Id = reader.GetInt32("TeacherId"),
+                    User = new User
+                    {
+                        FirstName = reader.GetString("FirstName"),
+                        LastName = reader.GetString("LastName"),
+                        Email = reader.GetString("Email")
+                    }
+                }
+            });
+        }
+
+        return series;
+    }
+
+    public async Task<List<RecurringBookingInstance>> GetRecurringBookingInstancesAsync(int seriesId)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            SELECT rbi.*, b.Status
+            FROM RecurringBookingInstances rbi
+            JOIN Bookings b ON rbi.BookingId = b.Id
+            WHERE rbi.SeriesId = @seriesId
+            ORDER BY rbi.ScheduledDateTime";
+
+        command.Parameters.AddWithValue("@seriesId", seriesId);
+
+        var instances = new List<RecurringBookingInstance>();
+        using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            instances.Add(new RecurringBookingInstance
+            {
+                Id = reader.GetInt32("Id"),
+                SeriesId = reader.GetInt32("SeriesId"),
+                BookingId = reader.GetInt32("BookingId"),
+                ScheduledDateTime = reader.GetDateTime("ScheduledDateTime"),
+                IsCancelled = reader.GetInt32("IsCancelled") == 1,
+                CancelledAt = reader.IsDBNull("CancelledAt") ? null : reader.GetDateTime("CancelledAt"),
+                CancellationReason = reader.GetString("CancellationReason"),
+                Booking = new Booking
+                {
+                    Id = reader.GetInt32("BookingId"),
+                    Status = (BookingStatus)reader.GetInt32("Status")
+                }
+            });
+        }
+
+        return instances;
+    }
+
+    public async Task CancelRecurringBookingSeriesAsync(int seriesId, string reason)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            UPDATE RecurringBookingSeries 
+            SET IsActive = 0, CancelledAt = @cancelledAt, CancellationReason = @reason
+            WHERE Id = @seriesId";
+
+        command.Parameters.AddWithValue("@seriesId", seriesId);
+        command.Parameters.AddWithValue("@cancelledAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        command.Parameters.AddWithValue("@reason", reason);
+
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public async Task CancelRecurringBookingInstanceAsync(int instanceId, string reason)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            UPDATE RecurringBookingInstances 
+            SET IsCancelled = 1, CancelledAt = @cancelledAt, CancellationReason = @reason
+            WHERE Id = @instanceId";
+
+        command.Parameters.AddWithValue("@instanceId", instanceId);
+        command.Parameters.AddWithValue("@cancelledAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        command.Parameters.AddWithValue("@reason", reason);
+
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public async Task CancelBookingAsync(int bookingId, string reason)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            UPDATE Bookings 
+            SET Status = 3, CancelledAt = @cancelledAt, CancellationReason = @reason
+            WHERE Id = @bookingId";
+
+        command.Parameters.AddWithValue("@bookingId", bookingId);
+        command.Parameters.AddWithValue("@cancelledAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        command.Parameters.AddWithValue("@reason", reason);
+
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public async Task<SheetMusic> SaveSheetMusicAsync(
+        int bookingId, 
+        string fileName, 
+        string originalFileName, 
+        string filePath, 
+        string contentType, 
+        long fileSize, 
+        string title, 
+        string composer, 
+        string description, 
+        int uploadedBy)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            INSERT INTO SheetMusic 
+            (BookingId, FileName, OriginalFileName, FilePath, ContentType, FileSize, 
+             Title, Composer, Description, UploadedAt, UploadedBy)
+            VALUES (@bookingId, @fileName, @originalFileName, @filePath, @contentType, @fileSize,
+                    @title, @composer, @description, @uploadedAt, @uploadedBy);
+            SELECT last_insert_rowid();";
+
+        command.Parameters.AddWithValue("@bookingId", bookingId);
+        command.Parameters.AddWithValue("@fileName", fileName);
+        command.Parameters.AddWithValue("@originalFileName", originalFileName);
+        command.Parameters.AddWithValue("@filePath", filePath);
+        command.Parameters.AddWithValue("@contentType", contentType);
+        command.Parameters.AddWithValue("@fileSize", fileSize);
+        command.Parameters.AddWithValue("@title", title);
+        command.Parameters.AddWithValue("@composer", composer);
+        command.Parameters.AddWithValue("@description", description);
+        command.Parameters.AddWithValue("@uploadedAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        command.Parameters.AddWithValue("@uploadedBy", uploadedBy);
+
+        var id = Convert.ToInt32(await command.ExecuteScalarAsync());
+
+        return new SheetMusic
+        {
+            Id = id,
+            BookingId = bookingId,
+            FileName = fileName,
+            OriginalFileName = originalFileName,
+            FilePath = filePath,
+            ContentType = contentType,
+            FileSize = fileSize,
+            Title = title,
+            Composer = composer,
+            Description = description,
+            UploadedAt = DateTime.Now,
+            UploadedBy = uploadedBy
+        };
+    }
+
+    public async Task<SheetMusic?> GetSheetMusicAsync(int id)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            SELECT * FROM SheetMusic WHERE Id = @id";
+
+        command.Parameters.AddWithValue("@id", id);
+
+        using var reader = await command.ExecuteReaderAsync();
+        if (await reader.ReadAsync())
+        {
+            return new SheetMusic
+            {
+                Id = reader.GetInt32("Id"),
+                BookingId = reader.GetInt32("BookingId"),
+                FileName = reader.GetString("FileName"),
+                OriginalFileName = reader.GetString("OriginalFileName"),
+                FilePath = reader.GetString("FilePath"),
+                ContentType = reader.GetString("ContentType"),
+                FileSize = reader.GetInt64("FileSize"),
+                Title = reader.GetString("Title"),
+                Composer = reader.GetString("Composer"),
+                Description = reader.GetString("Description"),
+                UploadedAt = reader.GetDateTime("UploadedAt"),
+                UploadedBy = reader.GetInt32("UploadedBy")
+            };
+        }
+
+        return null;
+    }
+
+    public async Task<List<SheetMusic>> GetSheetMusicForBookingAsync(int bookingId)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            SELECT * FROM SheetMusic 
+            WHERE BookingId = @bookingId 
+            ORDER BY UploadedAt DESC";
+
+        command.Parameters.AddWithValue("@bookingId", bookingId);
+
+        var sheetMusic = new List<SheetMusic>();
+        using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            sheetMusic.Add(new SheetMusic
+            {
+                Id = reader.GetInt32("Id"),
+                BookingId = reader.GetInt32("BookingId"),
+                FileName = reader.GetString("FileName"),
+                OriginalFileName = reader.GetString("OriginalFileName"),
+                FilePath = reader.GetString("FilePath"),
+                ContentType = reader.GetString("ContentType"),
+                FileSize = reader.GetInt64("FileSize"),
+                Title = reader.GetString("Title"),
+                Composer = reader.GetString("Composer"),
+                Description = reader.GetString("Description"),
+                UploadedAt = reader.GetDateTime("UploadedAt"),
+                UploadedBy = reader.GetInt32("UploadedBy")
+            });
+        }
+
+        return sheetMusic;
+    }
+
+    public async Task DeleteSheetMusicAsync(int id)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            DELETE FROM SheetMusic WHERE Id = @id";
+
+        command.Parameters.AddWithValue("@id", id);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public async Task AssociateSheetMusicWithBookingAsync(int sheetMusicId, int bookingId)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+
+        var command = connection.CreateCommand();
+        command.CommandText = @"
+            UPDATE SheetMusic 
+            SET BookingId = @bookingId 
+            WHERE Id = @sheetMusicId";
+
+        command.Parameters.AddWithValue("@bookingId", bookingId);
+        command.Parameters.AddWithValue("@sheetMusicId", sheetMusicId);
+        await command.ExecuteNonQueryAsync();
+    }
+
+        public async Task<List<TeacherWithAvailability>> GetTeachersWithAvailabilityAsync(DateTime startDate, DateTime endDate, string? instrument = null)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var whereClause = "WHERE t.IsApproved = 1 AND ta.IsAvailable = 1";
+            var parameters = new List<SqliteParameter>
+            {
+                new SqliteParameter("@startDate", startDate.ToString("yyyy-MM-dd HH:mm:ss")),
+                new SqliteParameter("@endDate", endDate.ToString("yyyy-MM-dd HH:mm:ss"))
+            };
+
+            if (!string.IsNullOrEmpty(instrument))
+            {
+                whereClause += " AND t.Instruments LIKE @instrument";
+                parameters.Add(new SqliteParameter("@instrument", $"%{instrument}%"));
+            }
+
+            var command = connection.CreateCommand();
+            command.CommandText = $@"
+                SELECT DISTINCT 
+                    t.Id as TeacherId,
+                    u.FirstName,
+                    u.LastName,
+                    u.Email,
+                    t.Bio,
+                    t.HourlyRate,
+                    t.Instruments,
+                    t.Specialties,
+                    t.ExperienceYears,
+                    t.Location,
+                    t.OffersVirtualLessons,
+                    t.OffersInPersonLessons,
+                    l.Price as LessonPrice,
+                    l.Title as LessonTitle,
+                    l.Instrument as LessonInstrument
+                FROM Teachers t
+                JOIN Users u ON t.UserId = u.Id
+                JOIN TeacherAvailability ta ON t.Id = ta.TeacherId
+                LEFT JOIN Lessons l ON t.Id = l.TeacherId AND l.IsActive = 1
+                {whereClause}
+                AND ta.StartTime >= @startDate 
+                AND ta.EndTime <= @endDate
+                AND ta.Id NOT IN (
+                    SELECT b.AvailabilityId 
+                    FROM Bookings b 
+                    WHERE b.AvailabilityId = ta.Id 
+                    AND b.Status IN (0, 1, 2)
+                )
+                ORDER BY u.FirstName, u.LastName";
+
+            foreach (var param in parameters)
+            {
+                command.Parameters.Add(param);
+            }
+
+            var teachers = new List<TeacherWithAvailability>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                teachers.Add(new TeacherWithAvailability
+                {
+                    TeacherId = reader.GetInt32("TeacherId"),
+                    FirstName = reader.GetString("FirstName"),
+                    LastName = reader.GetString("LastName"),
+                    Email = reader.GetString("Email"),
+                    Bio = reader.GetString("Bio"),
+                    HourlyRate = reader.GetDecimal("HourlyRate"),
+                    Instruments = reader.GetString("Instruments").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                    Specialties = reader.GetString("Specialties").Split(',', StringSplitOptions.RemoveEmptyEntries),
+                    ExperienceYears = reader.GetInt32("ExperienceYears"),
+                    Location = reader.GetString("Location"),
+                    OffersVirtualLessons = reader.GetInt32("OffersVirtualLessons") == 1,
+                    OffersInPersonLessons = reader.GetInt32("OffersInPersonLessons") == 1,
+                    LessonPrice = reader.IsDBNull("LessonPrice") ? 0 : reader.GetDecimal("LessonPrice"),
+                    LessonTitle = reader.IsDBNull("LessonTitle") ? "" : reader.GetString("LessonTitle"),
+                    LessonInstrument = reader.IsDBNull("LessonInstrument") ? "" : reader.GetString("LessonInstrument")
+                });
+            }
+
+            return teachers;
+        }
+
+        public async Task<Booking> CreateStudentBookingAsync(int studentId, int teacherId, int availabilityId, int lessonId, string notes = "")
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            // Get lesson details for pricing
+            var lessonCommand = connection.CreateCommand();
+            lessonCommand.CommandText = "SELECT Price, DurationMinutes FROM Lessons WHERE Id = @lessonId";
+            lessonCommand.Parameters.AddWithValue("@lessonId", lessonId);
+            
+            using var lessonReader = await lessonCommand.ExecuteReaderAsync();
+            if (!await lessonReader.ReadAsync())
+            {
+                throw new InvalidOperationException("Lesson not found");
+            }
+            
+            var lessonPrice = lessonReader.GetDecimal("Price");
+            var lessonDuration = lessonReader.GetInt32("DurationMinutes");
+            lessonReader.Close();
+
+            // Get availability details
+            var availabilityCommand = connection.CreateCommand();
+            availabilityCommand.CommandText = "SELECT StartTime, EndTime FROM TeacherAvailability WHERE Id = @availabilityId";
+            availabilityCommand.Parameters.AddWithValue("@availabilityId", availabilityId);
+            
+            using var availabilityReader = await availabilityCommand.ExecuteReaderAsync();
+            if (!await availabilityReader.ReadAsync())
+            {
+                throw new InvalidOperationException("Availability slot not found");
+            }
+            
+            var scheduledDateTime = DateTime.Parse(availabilityReader.GetString("StartTime"));
+            availabilityReader.Close();
+
+            // Calculate amounts
+            var totalAmount = lessonPrice;
+            var platformFee = totalAmount * PLATFORM_FEE_PERCENTAGE;
+            var teacherAmount = totalAmount - platformFee;
+
+            var booking = new Booking
+            {
+                StudentId = studentId,
+                TeacherId = teacherId,
+                LessonId = lessonId,
+                AvailabilityId = availabilityId,
+                ScheduledDateTime = scheduledDateTime,
+                DurationMinutes = lessonDuration,
+                TotalAmount = totalAmount,
+                PlatformFee = platformFee,
+                TeacherAmount = teacherAmount,
+                Status = BookingStatus.Pending,
+                Notes = notes,
+                CreatedAt = DateTime.Now
+            };
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO Bookings (StudentId, TeacherId, LessonId, AvailabilityId, ScheduledDateTime, DurationMinutes, TotalAmount, PlatformFee, TeacherAmount, Status, Notes, CreatedAt)
+                VALUES (@studentId, @teacherId, @lessonId, @availabilityId, @scheduledDateTime, @durationMinutes, @totalAmount, @platformFee, @teacherAmount, @status, @notes, @createdAt);
+                SELECT last_insert_rowid();";
+
+            command.Parameters.AddWithValue("@studentId", booking.StudentId);
+            command.Parameters.AddWithValue("@teacherId", booking.TeacherId);
+            command.Parameters.AddWithValue("@lessonId", booking.LessonId);
+            command.Parameters.AddWithValue("@availabilityId", booking.AvailabilityId);
+            command.Parameters.AddWithValue("@scheduledDateTime", booking.ScheduledDateTime.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@durationMinutes", booking.DurationMinutes);
+            command.Parameters.AddWithValue("@totalAmount", booking.TotalAmount);
+            command.Parameters.AddWithValue("@platformFee", booking.PlatformFee);
+            command.Parameters.AddWithValue("@teacherAmount", booking.TeacherAmount);
+            command.Parameters.AddWithValue("@status", (int)booking.Status);
+            command.Parameters.AddWithValue("@notes", booking.Notes);
+            command.Parameters.AddWithValue("@createdAt", booking.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+
+            var id = Convert.ToInt32(await command.ExecuteScalarAsync());
+            booking.Id = id;
+            return booking;
+        }
+
+        public async Task<List<StudentBooking>> GetStudentBookingsAsync(int studentId)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    b.Id as BookingId,
+                    b.ScheduledDateTime,
+                    b.DurationMinutes,
+                    b.TotalAmount,
+                    b.Status as BookingStatus,
+                    b.Notes,
+                    b.CreatedAt as BookingCreatedAt,
+                    l.Id as LessonId,
+                    l.Title as LessonTitle,
+                    l.Description as LessonDescription,
+                    l.Instrument,
+                    l.SkillLevel,
+                    l.Type as LessonType,
+                    l.Location,
+                    l.Price as LessonPrice,
+                    u.Id as TeacherId,
+                    u.FirstName as TeacherFirstName,
+                    u.LastName as TeacherLastName,
+                    u.Email as TeacherEmail,
+                    u.PhoneNumber as TeacherPhone,
+                    ta.StartTime as AvailabilityStartTime,
+                    ta.EndTime as AvailabilityEndTime
+                FROM Bookings b
+                JOIN Lessons l ON b.LessonId = l.Id
+                JOIN Teachers t ON b.TeacherId = t.Id
+                JOIN Users u ON t.UserId = u.Id
+                LEFT JOIN TeacherAvailability ta ON b.AvailabilityId = ta.Id
+                WHERE b.StudentId = @studentId
+                ORDER BY b.ScheduledDateTime DESC";
+
+            command.Parameters.AddWithValue("@studentId", studentId);
+
+            var bookings = new List<StudentBooking>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                bookings.Add(new StudentBooking
+                {
+                    BookingId = reader.GetInt32("BookingId"),
+                    ScheduledDateTime = DateTime.Parse(reader.GetString("ScheduledDateTime")),
+                    DurationMinutes = reader.GetInt32("DurationMinutes"),
+                    TotalAmount = reader.GetDecimal("TotalAmount"),
+                    BookingStatus = (BookingStatus)reader.GetInt32("BookingStatus"),
+                    Notes = reader.GetString("Notes"),
+                    BookingCreatedAt = DateTime.Parse(reader.GetString("BookingCreatedAt")),
+                    Lesson = new Lesson
+                    {
+                        Id = reader.GetInt32("LessonId"),
+                        Title = reader.GetString("LessonTitle"),
+                        Description = reader.GetString("LessonDescription"),
+                        Instrument = reader.GetString("Instrument"),
+                        SkillLevel = reader.GetString("SkillLevel"),
+                        Type = (LessonType)reader.GetInt32("LessonType"),
+                        Location = reader.GetString("Location"),
+                        Price = reader.GetDecimal("LessonPrice")
+                    },
+                    Teacher = new User
+                    {
+                        Id = reader.GetInt32("TeacherId"),
+                        FirstName = reader.GetString("TeacherFirstName"),
+                        LastName = reader.GetString("TeacherLastName"),
+                        Email = reader.GetString("TeacherEmail"),
+                        PhoneNumber = reader.GetString("TeacherPhone")
+                    },
+                    AvailabilityStartTime = reader.IsDBNull("AvailabilityStartTime") ? null : DateTime.Parse(reader.GetString("AvailabilityStartTime")),
+                    AvailabilityEndTime = reader.IsDBNull("AvailabilityEndTime") ? null : DateTime.Parse(reader.GetString("AvailabilityEndTime"))
+                });
+            }
+
+            return bookings;
+        }
+
+        public async Task<List<AdminCalendarLesson>> GetAdminCalendarLessonsAsync(DateTime startDate, DateTime endDate)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    b.Id as BookingId,
+                    b.ScheduledDateTime,
+                    b.DurationMinutes,
+                    b.TotalAmount,
+                    b.Status as BookingStatus,
+                    b.Notes,
+                    l.Id as LessonId,
+                    l.Title as LessonTitle,
+                    l.Instrument,
+                    l.SkillLevel,
+                    l.Type as LessonType,
+                    l.Location,
+                    l.Price as LessonPrice,
+                    s.Id as StudentId,
+                    su.FirstName as StudentFirstName,
+                    su.LastName as StudentLastName,
+                    su.Email as StudentEmail,
+                    su.PhoneNumber as StudentPhone,
+                    t.Id as TeacherId,
+                    tu.FirstName as TeacherFirstName,
+                    tu.LastName as TeacherLastName,
+                    tu.Email as TeacherEmail,
+                    tu.PhoneNumber as TeacherPhone
+                FROM Bookings b
+                JOIN Lessons l ON b.LessonId = l.Id
+                JOIN Students s ON b.StudentId = s.Id
+                JOIN Users su ON s.UserId = su.Id
+                JOIN Teachers t ON b.TeacherId = t.Id
+                JOIN Users tu ON t.UserId = tu.Id
+                WHERE b.ScheduledDateTime >= @startDate 
+                AND b.ScheduledDateTime <= @endDate
+                AND b.Status IN (0, 1, 2) -- Pending, Confirmed, Completed
+                ORDER BY b.ScheduledDateTime ASC";
+
+            command.Parameters.AddWithValue("@startDate", startDate.ToString("yyyy-MM-dd HH:mm:ss"));
+            command.Parameters.AddWithValue("@endDate", endDate.ToString("yyyy-MM-dd HH:mm:ss"));
+
+            var lessons = new List<AdminCalendarLesson>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                lessons.Add(new AdminCalendarLesson
+                {
+                    BookingId = reader.GetInt32("BookingId"),
+                    ScheduledDateTime = DateTime.Parse(reader.GetString("ScheduledDateTime")),
+                    DurationMinutes = reader.GetInt32("DurationMinutes"),
+                    TotalAmount = reader.GetDecimal("TotalAmount"),
+                    BookingStatus = (BookingStatus)reader.GetInt32("BookingStatus"),
+                    Notes = reader.GetString("Notes"),
+                    Lesson = new Lesson
+                    {
+                        Id = reader.GetInt32("LessonId"),
+                        Title = reader.GetString("LessonTitle"),
+                        Instrument = reader.GetString("Instrument"),
+                        SkillLevel = reader.GetString("SkillLevel"),
+                        Type = (LessonType)reader.GetInt32("LessonType"),
+                        Location = reader.GetString("Location"),
+                        Price = reader.GetDecimal("LessonPrice")
+                    },
+                    Student = new User
+                    {
+                        Id = reader.GetInt32("StudentId"),
+                        FirstName = reader.GetString("StudentFirstName"),
+                        LastName = reader.GetString("StudentLastName"),
+                        Email = reader.GetString("StudentEmail"),
+                        PhoneNumber = reader.GetString("StudentPhone")
+                    },
+                    Teacher = new User
+                    {
+                        Id = reader.GetInt32("TeacherId"),
+                        FirstName = reader.GetString("TeacherFirstName"),
+                        LastName = reader.GetString("TeacherLastName"),
+                        Email = reader.GetString("TeacherEmail"),
+                        PhoneNumber = reader.GetString("TeacherPhone")
+                    }
+                });
+            }
+
+            return lessons;
+        }
+
+        public async Task<UserStatistics> GetUserStatisticsAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    COUNT(CASE WHEN u.Role = 0 THEN 1 END) as AdminCount,
+                    COUNT(CASE WHEN u.Role = 1 THEN 1 END) as TeacherCount,
+                    COUNT(CASE WHEN u.Role = 2 THEN 1 END) as StudentCount,
+                    COUNT(CASE WHEN u.IsActive = 1 THEN 1 END) as ActiveUsers,
+                    COUNT(CASE WHEN u.IsActive = 0 THEN 1 END) as InactiveUsers,
+                    COUNT(*) as TotalUsers
+                FROM Users u";
+
+            using var reader = await command.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new UserStatistics
+                {
+                    AdminCount = reader.GetInt32("AdminCount"),
+                    TeacherCount = reader.GetInt32("TeacherCount"),
+                    StudentCount = reader.GetInt32("StudentCount"),
+                    ActiveUsers = reader.GetInt32("ActiveUsers"),
+                    InactiveUsers = reader.GetInt32("InactiveUsers"),
+                    TotalUsers = reader.GetInt32("TotalUsers")
+                };
+            }
+
+            return new UserStatistics();
+        }
+
+        public async Task<List<UserEngagement>> GetUserEngagementAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    u.Role,
+                    COUNT(*) as UserCount,
+                    COUNT(CASE WHEN u.IsActive = 1 THEN 1 END) as ActiveCount,
+                    COUNT(CASE WHEN u.CreatedAt >= date('now', '-30 days') THEN 1 END) as NewUsers30Days,
+                    COUNT(CASE WHEN u.CreatedAt >= date('now', '-7 days') THEN 1 END) as NewUsers7Days
+                FROM Users u
+                GROUP BY u.Role
+                ORDER BY u.Role";
+
+            var engagement = new List<UserEngagement>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                engagement.Add(new UserEngagement
+                {
+                    Role = reader.GetInt32("Role"),
+                    UserCount = reader.GetInt32("UserCount"),
+                    ActiveCount = reader.GetInt32("ActiveCount"),
+                    NewUsers30Days = reader.GetInt32("NewUsers30Days"),
+                    NewUsers7Days = reader.GetInt32("NewUsers7Days")
+                });
+            }
+
+            return engagement;
+        }
+
+        public async Task<List<UserRegistrationTrend>> GetUserRegistrationTrendsAsync(int days = 30)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    DATE(u.CreatedAt) as RegistrationDate,
+                    COUNT(CASE WHEN u.Role = 1 THEN 1 END) as Teachers,
+                    COUNT(CASE WHEN u.Role = 2 THEN 1 END) as Students,
+                    COUNT(*) as TotalRegistrations
+                FROM Users u
+                WHERE u.CreatedAt >= date('now', '-' || @days || ' days')
+                GROUP BY DATE(u.CreatedAt)
+                ORDER BY RegistrationDate DESC";
+
+            command.Parameters.AddWithValue("@days", days);
+
+            var trends = new List<UserRegistrationTrend>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                trends.Add(new UserRegistrationTrend
+                {
+                    Date = DateTime.Parse(reader.GetString("RegistrationDate")),
+                    Teachers = reader.GetInt32("Teachers"),
+                    Students = reader.GetInt32("Students"),
+                    TotalRegistrations = reader.GetInt32("TotalRegistrations")
+                });
+            }
+
+            return trends;
+        }
+
+        public async Task<StudentRetentionReport> GetStudentRetentionReportAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    COUNT(DISTINCT s.Id) as TotalStudents,
+                    COUNT(DISTINCT CASE WHEN lesson_counts.LessonCount > 1 THEN s.Id END) as RepeatStudents,
+                    COUNT(DISTINCT CASE WHEN lesson_counts.LessonCount = 1 THEN s.Id END) as SingleLessonStudents
+                FROM Students s
+                LEFT JOIN (
+                    SELECT 
+                        b.StudentId,
+                        COUNT(*) as LessonCount
+                    FROM Bookings b
+                    WHERE b.Status IN (0, 1, 2) -- Pending, Confirmed, Completed
+                    GROUP BY b.StudentId
+                ) lesson_counts ON s.Id = lesson_counts.StudentId";
+
+            using var reader = await command.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                var totalStudents = reader.GetInt32("TotalStudents");
+                var repeatStudents = reader.GetInt32("RepeatStudents");
+                var singleLessonStudents = reader.GetInt32("SingleLessonStudents");
+                
+                var retentionRate = totalStudents > 0 ? (decimal)repeatStudents / totalStudents * 100 : 0;
+
+                return new StudentRetentionReport
+                {
+                    TotalStudents = totalStudents,
+                    RepeatStudents = repeatStudents,
+                    SingleLessonStudents = singleLessonStudents,
+                    RetentionRate = Math.Round(retentionRate, 2)
+                };
+            }
+
+            return new StudentRetentionReport();
+        }
+
+        public async Task<List<StudentRetentionDetail>> GetStudentRetentionDetailsAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    s.Id as StudentId,
+                    u.FirstName,
+                    u.LastName,
+                    u.Email,
+                    COUNT(b.Id) as TotalLessons,
+                    MIN(b.ScheduledDateTime) as FirstLessonDate,
+                    MAX(b.ScheduledDateTime) as LastLessonDate,
+                    CASE WHEN COUNT(b.Id) > 1 THEN 1 ELSE 0 END as IsRepeatStudent
+                FROM Students s
+                JOIN Users u ON s.UserId = u.Id
+                LEFT JOIN Bookings b ON s.Id = b.StudentId AND b.Status IN (0, 1, 2)
+                GROUP BY s.Id, u.FirstName, u.LastName, u.Email
+                ORDER BY TotalLessons DESC, LastLessonDate DESC";
+
+            var details = new List<StudentRetentionDetail>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                details.Add(new StudentRetentionDetail
+                {
+                    StudentId = reader.GetInt32("StudentId"),
+                    FirstName = reader.GetString("FirstName"),
+                    LastName = reader.GetString("LastName"),
+                    Email = reader.GetString("Email"),
+                    TotalLessons = reader.GetInt32("TotalLessons"),
+                    FirstLessonDate = reader.IsDBNull("FirstLessonDate") ? null : DateTime.Parse(reader.GetString("FirstLessonDate")),
+                    LastLessonDate = reader.IsDBNull("LastLessonDate") ? null : DateTime.Parse(reader.GetString("LastLessonDate")),
+                    IsRepeatStudent = reader.GetInt32("IsRepeatStudent") == 1
+                });
+            }
+
+            return details;
+        }
+
+        public async Task<RevenueDistributionReport> GetRevenueDistributionReportAsync()
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    l.Instrument,
+                    COUNT(b.Id) as TotalBookings,
+                    SUM(b.TotalAmount) as TotalRevenue,
+                    AVG(b.TotalAmount) as AverageRevenue,
+                    MIN(b.TotalAmount) as MinRevenue,
+                    MAX(b.TotalAmount) as MaxRevenue
+                FROM Bookings b
+                JOIN Lessons l ON b.LessonId = l.Id
+                WHERE b.Status IN (0, 1, 2) -- Pending, Confirmed, Completed
+                GROUP BY l.Instrument
+                ORDER BY TotalRevenue DESC";
+
+            var instrumentRevenues = new List<InstrumentRevenue>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                instrumentRevenues.Add(new InstrumentRevenue
+                {
+                    Instrument = reader.GetString("Instrument"),
+                    TotalBookings = reader.GetInt32("TotalBookings"),
+                    TotalRevenue = reader.GetDecimal("TotalRevenue"),
+                    AverageRevenue = reader.GetDecimal("AverageRevenue"),
+                    MinRevenue = reader.GetDecimal("MinRevenue"),
+                    MaxRevenue = reader.GetDecimal("MaxRevenue")
+                });
+            }
+
+            // Calculate total revenue
+            var totalRevenue = instrumentRevenues.Sum(x => x.TotalRevenue);
+            
+            // Calculate percentages and cumulative revenue
+            var cumulativeRevenue = 0m;
+            var top50PercentInstruments = new List<string>();
+            
+            foreach (var instrument in instrumentRevenues)
+            {
+                instrument.RevenuePercentage = totalRevenue > 0 ? (instrument.TotalRevenue / totalRevenue) * 100 : 0;
+                cumulativeRevenue += instrument.TotalRevenue;
+                instrument.CumulativePercentage = totalRevenue > 0 ? (cumulativeRevenue / totalRevenue) * 100 : 0;
+                
+                // Check if this instrument contributes to the top 50% of revenue
+                if (cumulativeRevenue <= totalRevenue * 0.5m)
+                {
+                    top50PercentInstruments.Add(instrument.Instrument);
+                }
+            }
+
+            return new RevenueDistributionReport
+            {
+                InstrumentRevenues = instrumentRevenues,
+                TotalRevenue = totalRevenue,
+                Top50PercentInstruments = top50PercentInstruments,
+                Top50PercentRevenue = top50PercentInstruments.Sum(i => 
+                    instrumentRevenues.First(x => x.Instrument == i).TotalRevenue),
+                Top50PercentPercentage = totalRevenue > 0 ? 
+                    (top50PercentInstruments.Sum(i => 
+                        instrumentRevenues.First(x => x.Instrument == i).TotalRevenue) / totalRevenue) * 100 : 0
+            };
+        }
+
+        public async Task<StudentRevenueReport> GetStudentRevenueReportAsync(DateTime startDate, DateTime endDate)
+        {
+            using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT 
+                    s.Id as StudentId,
+                    u.FirstName || ' ' || u.LastName as StudentName,
+                    u.Email as StudentEmail,
+                    COUNT(b.Id) as TotalBookings,
+                    SUM(b.TotalAmount) as TotalRevenue,
+                    AVG(b.TotalAmount) as AverageRevenue,
+                    MIN(b.TotalAmount) as MinRevenue,
+                    MAX(b.TotalAmount) as MaxRevenue,
+                    MIN(b.CreatedAt) as FirstBooking,
+                    MAX(b.CreatedAt) as LastBooking,
+                    SUM(CASE WHEN b.Status = 2 THEN 1 ELSE 0 END) as CompletedBookings,
+                    SUM(CASE WHEN b.Status = 3 THEN 1 ELSE 0 END) as CancelledBookings
+                FROM Students s
+                JOIN Users u ON s.UserId = u.Id
+                LEFT JOIN Bookings b ON s.Id = b.StudentId 
+                    AND b.CreatedAt >= @startDate 
+                    AND b.CreatedAt <= @endDate
+                    AND b.Status IN (0, 1, 2) -- Pending, Confirmed, Completed
+                WHERE s.IsActive = 1
+                GROUP BY s.Id, u.FirstName, u.LastName, u.Email
+                HAVING TotalRevenue > 0
+                ORDER BY TotalRevenue DESC";
+
+            command.Parameters.AddWithValue("@startDate", startDate);
+            command.Parameters.AddWithValue("@endDate", endDate);
+
+            var studentRevenues = new List<StudentRevenue>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                studentRevenues.Add(new StudentRevenue
+                {
+                    StudentId = reader.GetInt32("StudentId"),
+                    StudentName = reader.GetString("StudentName"),
+                    StudentEmail = reader.GetString("StudentEmail"),
+                    TotalBookings = reader.GetInt32("TotalBookings"),
+                    TotalRevenue = reader.GetDecimal("TotalRevenue"),
+                    AverageRevenue = reader.GetDecimal("AverageRevenue"),
+                    MinRevenue = reader.GetDecimal("MinRevenue"),
+                    MaxRevenue = reader.GetDecimal("MaxRevenue"),
+                    FirstBooking = reader.GetDateTime("FirstBooking"),
+                    LastBooking = reader.GetDateTime("LastBooking"),
+                    CompletedBookings = reader.GetInt32("CompletedBookings"),
+                    CancelledBookings = reader.GetInt32("CancelledBookings")
+                });
+            }
+
+            // Calculate total revenue
+            var totalRevenue = studentRevenues.Sum(x => x.TotalRevenue);
+            
+            // Calculate percentages and cumulative revenue
+            var cumulativeRevenue = 0m;
+            var top50PercentStudents = new List<int>();
+            
+            foreach (var student in studentRevenues)
+            {
+                student.RevenuePercentage = totalRevenue > 0 ? (student.TotalRevenue / totalRevenue) * 100 : 0;
+                cumulativeRevenue += student.TotalRevenue;
+                student.CumulativePercentage = totalRevenue > 0 ? (cumulativeRevenue / totalRevenue) * 100 : 0;
+                
+                // Check if this student contributes to the top 50% of revenue
+                if (cumulativeRevenue <= totalRevenue * 0.5m)
+                {
+                    top50PercentStudents.Add(student.StudentId);
+                }
+            }
+
+            return new StudentRevenueReport
+            {
+                StudentRevenues = studentRevenues,
+                TotalRevenue = totalRevenue,
+                Top50PercentStudents = top50PercentStudents,
+                Top50PercentRevenue = top50PercentStudents.Sum(id => 
+                    studentRevenues.First(x => x.StudentId == id).TotalRevenue),
+                Top50PercentPercentage = totalRevenue > 0 ? 
+                    (top50PercentStudents.Sum(id => 
+                        studentRevenues.First(x => x.StudentId == id).TotalRevenue) / totalRevenue) * 100 : 0,
+                TotalStudents = studentRevenues.Count,
+                StudentsInTop50Percent = top50PercentStudents.Count
+            };
+        }
+    }
+
+    public class TeacherEarningsData
+    {
+        public int TeacherId { get; set; }
+        public int TotalLessons { get; set; }
+        public decimal TotalRevenue { get; set; }
+        public decimal TeacherEarnings { get; set; }
+        public decimal PlatformFees { get; set; }
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
+    }
+
+    public class TeacherAvailability
+    {
+        public int Id { get; set; }
+        public int TeacherId { get; set; }
+        public DateTime StartTime { get; set; }
+        public DateTime EndTime { get; set; }
+        public bool IsAvailable { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class TeacherBookedLesson
+    {
+        public int BookingId { get; set; }
+        public DateTime ScheduledDateTime { get; set; }
+        public int DurationMinutes { get; set; }
+        public decimal TotalAmount { get; set; }
+        public BookingStatus BookingStatus { get; set; }
+        public string Notes { get; set; } = string.Empty;
+        public DateTime BookingCreatedAt { get; set; }
+        public Lesson Lesson { get; set; } = null!;
+        public User Student { get; set; } = null!;
+        public DateTime? AvailabilityStartTime { get; set; }
+        public DateTime? AvailabilityEndTime { get; set; }
+    }
+
+    public class TeacherWithAvailability
+    {
+        public int TeacherId { get; set; }
+        public string FirstName { get; set; } = string.Empty;
+        public string LastName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Bio { get; set; } = string.Empty;
+        public decimal HourlyRate { get; set; }
+        public string[] Instruments { get; set; } = Array.Empty<string>();
+        public string[] Specialties { get; set; } = Array.Empty<string>();
+        public int ExperienceYears { get; set; }
+        public string Location { get; set; } = string.Empty;
+        public bool OffersVirtualLessons { get; set; }
+        public bool OffersInPersonLessons { get; set; }
+        public decimal LessonPrice { get; set; }
+        public string LessonTitle { get; set; } = string.Empty;
+        public string LessonInstrument { get; set; } = string.Empty;
+    }
+
+    public class StudentBooking
+    {
+        public int BookingId { get; set; }
+        public DateTime ScheduledDateTime { get; set; }
+        public int DurationMinutes { get; set; }
+        public decimal TotalAmount { get; set; }
+        public BookingStatus BookingStatus { get; set; }
+        public string Notes { get; set; } = string.Empty;
+        public DateTime BookingCreatedAt { get; set; }
+        public Lesson Lesson { get; set; } = null!;
+        public User Teacher { get; set; } = null!;
+        public DateTime? AvailabilityStartTime { get; set; }
+        public DateTime? AvailabilityEndTime { get; set; }
+    }
+
+    public class AdminCalendarLesson
+    {
+        public int BookingId { get; set; }
+        public DateTime ScheduledDateTime { get; set; }
+        public int DurationMinutes { get; set; }
+        public decimal TotalAmount { get; set; }
+        public BookingStatus BookingStatus { get; set; }
+        public string Notes { get; set; } = string.Empty;
+        public Lesson Lesson { get; set; } = null!;
+        public User Student { get; set; } = null!;
+        public User Teacher { get; set; } = null!;
+    }
+
+    public class UserStatistics
+    {
+        public int AdminCount { get; set; }
+        public int TeacherCount { get; set; }
+        public int StudentCount { get; set; }
+        public int ActiveUsers { get; set; }
+        public int InactiveUsers { get; set; }
+        public int TotalUsers { get; set; }
+    }
+
+    public class UserEngagement
+    {
+        public int Role { get; set; }
+        public int UserCount { get; set; }
+        public int ActiveCount { get; set; }
+        public int NewUsers30Days { get; set; }
+        public int NewUsers7Days { get; set; }
+    }
+
+    public class UserRegistrationTrend
+    {
+        public DateTime Date { get; set; }
+        public int Teachers { get; set; }
+        public int Students { get; set; }
+        public int TotalRegistrations { get; set; }
+    }
+
+    public class StudentRetentionReport
+    {
+        public int TotalStudents { get; set; }
+        public int RepeatStudents { get; set; }
+        public int SingleLessonStudents { get; set; }
+        public decimal RetentionRate { get; set; }
+    }
+
+    public class StudentRetentionDetail
+    {
+        public int StudentId { get; set; }
+        public string FirstName { get; set; } = string.Empty;
+        public string LastName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public int TotalLessons { get; set; }
+        public DateTime? FirstLessonDate { get; set; }
+        public DateTime? LastLessonDate { get; set; }
+        public bool IsRepeatStudent { get; set; }
+    }
+
+    public class RevenueDistributionReport
+    {
+        public List<InstrumentRevenue> InstrumentRevenues { get; set; } = new List<InstrumentRevenue>();
+        public decimal TotalRevenue { get; set; }
+        public List<string> Top50PercentInstruments { get; set; } = new List<string>();
+        public decimal Top50PercentRevenue { get; set; }
+        public decimal Top50PercentPercentage { get; set; }
+    }
+
+    public class InstrumentRevenue
+    {
+        public string Instrument { get; set; } = string.Empty;
+        public int TotalBookings { get; set; }
+        public decimal TotalRevenue { get; set; }
+        public decimal AverageRevenue { get; set; }
+        public decimal MinRevenue { get; set; }
+        public decimal MaxRevenue { get; set; }
+        public decimal RevenuePercentage { get; set; }
+        public decimal CumulativePercentage { get; set; }
+    }
+}
+
+

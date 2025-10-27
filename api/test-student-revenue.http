@@ -1,0 +1,11 @@
+### Test Student Revenue Report API
+GET https://localhost:7000/api/Reports/student-revenue
+Content-Type: application/json
+
+### Test Student Revenue Report API with Date Range
+GET https://localhost:7000/api/Reports/student-revenue?startDate=2024-01-01&endDate=2024-12-31
+Content-Type: application/json
+
+### Test Student Revenue Report API - Last 6 Months
+GET https://localhost:7000/api/Reports/student-revenue?startDate=2024-06-01&endDate=2024-12-31
+Content-Type: application/json

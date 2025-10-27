@@ -1,0 +1,33 @@
+### Test Todo API Endpoints
+
+### Get all todos
+GET https://localhost:7000/api/todo
+
+### Get specific todo
+GET https://localhost:7000/api/todo/1
+
+### Add new todo
+POST https://localhost:7000/api/todo
+Content-Type: application/json
+
+{
+  "title": "Test Todo",
+  "description": "This is a test todo item"
+}
+
+### Update todo
+PUT https://localhost:7000/api/todo/1
+Content-Type: application/json
+
+{
+  "title": "Updated Todo",
+  "description": "This todo has been updated",
+  "isCompleted": true
+}
+
+### Toggle todo completion
+PATCH https://localhost:7000/api/todo/1/toggle
+
+### Delete todo
+DELETE https://localhost:7000/api/todo/1
+
